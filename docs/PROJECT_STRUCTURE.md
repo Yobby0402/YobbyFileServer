@@ -24,6 +24,7 @@ YobboyFileServer/
 │   └── convert_icon.py
 ├── templates/                      # Flask/Jinja 页面模板
 ├── static/                         # 前端静态资源
+├── modules/workbench/              # 独立 React/TypeScript 新版前端源码与浏览器测试
 ├── tests/                          # 单元测试
 ├── docs/                           # 设计、实施和维护文档
 ├── data/                           # 运行期数据，通常不提交业务数据
@@ -83,6 +84,7 @@ python scripts/build_exe.py --all-variants
 - 新的维护脚本放到 `scripts/`
 - 新的页面模板放到 `templates/`
 - 新的前端资源放到 `static/`
+- 新版工作台源码放到 `modules/workbench/`，构建输出到 `static/workbench/`；修改后运行 `npm run build`。详见 [首批交付与验证](WORKBENCH_PHASE1.md)。
 - 新的设计/实施文档放到 `docs/`
 - 本地离线 ERP 功能已合并到主线分支，相关文件包括 `templates/local_erp.html`、`yobboy_file_server/local_erp_*.py` 与 `yobboy_file_server/sql/local_erp_schema.sql`
 - ERP 与知识库、本地 AI 和 ToDo 共用统一发布节奏，后续功能直接在 `main` 演进

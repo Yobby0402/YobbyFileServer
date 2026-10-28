@@ -1,0 +1,55 @@
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from flask import Flask
+
+from yobboy_file_server import routes
+
+
+@pytest.fixture()
+def client(tmp_path):
+    project = Path(__file__).resolve().parents[1]
+    app = Flask(
+        __name__,
+        template_folder=str(project / "templates"),
+        static_folder=str(project / "static"),
+    )
+    app.config.update(
+        TESTING=True, SECRET_KEY="test-workbench", PASSWORD="ui1234",
+        ROOT_DIR=str(tmp_path), DATA_DIR=str(tmp_path / "data"),
+        TODO_SPEECH_SERVICE_URL="http://127.0.0.1:8765",
+    )
+    routes.init_app(app)
+    return app.test_client()
+
+
+def test_workbench_deep_link_requires_site_login_not_todo_direct_access(client):
+    with client.session_transaction() as session:
+        session["todo_direct_access"] = True
+
+    response = client.get("/workbench/samples?section=history")
+
+    assert response.status_code == 302
+    destination = urlsplit(response.location)
+    assert destination.path == "/workbench/login"
+    assert parse_qs(destination.query)["next"] == ["/workbench/samples?section=history"]
+
+
+@pytest.mark.parametrize("destination", ["https://example.com", "//example.com", "https://[", "/workbench/\\evil", "/workbench/login"])
+def test_login_return_stays_inside_the_new_workbench(client, destination):
+    client.post("/login", data={"password": "ui1234"}, headers={"Accept": "application/json"})
+    response = client.get("/workbench/login", query_string={"next": destination})
+    assert response.status_code == 302
+    assert response.location == "/workbench/"
+
+
+def test_missing_bundle_is_explicit_and_does_not_replace_the_legacy_home(client, tmp_path):
+    client.application.static_folder = str(tmp_path / "no-bundle")
+    client.post("/login", data={"password": "ui1234"}, headers={"Accept": "application/json"})
+    missing = client.get("/workbench/")
+    assert missing.status_code == 503
+    assert "npm run build" in missing.text
+    legacy = client.get("/")
+    assert legacy.status_code == 200
+    assert "选择一个工作区" in legacy.text

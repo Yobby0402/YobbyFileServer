@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#137b67" />
+    <link rel="icon" href="data:," />
+    <title>Yobboy · 工作台</title>
+    <script>
+      try {
+        const saved = localStorage.getItem('yobboy.workbench.theme');
+        document.documentElement.dataset.theme = saved === 'light' || saved === 'dark'
+          ? saved : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      } catch {
+        document.documentElement.dataset.theme = 'light';
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>新版工作台需要启用 JavaScript。你也可以<a href="/">返回旧版</a>。</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

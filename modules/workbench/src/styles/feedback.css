@@ -1,0 +1,54 @@
+.feedback-mode { display: flex; gap: 8px; margin: 18px 24px 0; border-bottom: 1px solid var(--border); }
+.feedback-mode button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 5px 10px 12px; color: var(--muted); font-size: 11px; flex: 1; }
+.feedback-mode button[aria-pressed="true"] { color: var(--accent-text); border-bottom-color: var(--accent); }
+.sample-chat { padding: 20px 24px 0; }
+.sample-chat > div > span { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--muted); margin-bottom: 7px; }
+.sample-user-message { padding: 10px 13px; border-radius: 7px; background: var(--surface-soft); border: 1px solid var(--border); margin-bottom: 18px; }
+.sample-user-message p { font-size: 11px; margin: 0; }
+.sample-assistant-message p { font-size: 11px; line-height: 1.9; color: var(--text); margin-bottom: 16px; }
+.sample-assistant-message > span { color: var(--accent-text) !important; }
+.feedback-area { padding: 0 24px; }
+.operation-status { border: 1px solid var(--border); border-radius: 8px; padding: 13px; background: var(--surface-soft); }
+.operation-status-line { display: flex; align-items: flex-start; gap: 9px; }
+.operation-status-icon { color: var(--accent-text); display: flex; margin-top: 2px; }
+.operation-status-line strong { font-size: 11px; font-weight: 600; }
+.operation-status-line p { color: var(--muted); font-size: 10px; margin: 3px 0 0; line-height: 1.7; }
+.operation-status[data-state="failed"] { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 25%, var(--border)); }
+.operation-status[data-state="failed"] .operation-status-icon, .operation-status[data-state="failed"] strong { color: var(--danger); }
+.operation-status[data-state="waiting"] .operation-status-icon { color: #b07b29; }
+.operation-status[data-state="stopped"] .operation-status-icon { color: var(--muted); }
+.operation-status[data-state="active"] .operation-status-icon { animation: status-breathe 1.3s ease-in-out infinite; }
+.phase-progress { margin: 15px 0 2px 26px; }
+.phase-progress > div { display: flex; justify-content: space-between; font-size: 9px; color: var(--muted); margin-bottom: 6px; }
+.phase-progress strong { color: var(--accent-text); font-weight: 500; }
+.phase-progress progress { display: block; width: 100%; height: 4px; border: 0; border-radius: 4px; background: var(--border); accent-color: var(--accent); }
+.phase-progress progress::-webkit-progress-bar { background: var(--border); border-radius: 4px; }
+.phase-progress progress::-webkit-progress-value { background: var(--accent); border-radius: 4px; }
+.feedback-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 12px 0 19px; }
+.feedback-actions > span { font-size: 9px; color: var(--muted); }
+.feedback-actions .secondary-button { font-size: 10px; min-height: 30px; padding: 5px 9px; }
+.sample-prompt { margin: 0 24px 23px; padding: 10px 12px 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); transition: border-color 160ms, box-shadow 160ms; }
+.sample-prompt:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.sample-prompt textarea { border: 0; background: transparent; resize: vertical; width: 100%; min-height: 48px; max-height: 150px; color: var(--text); font-size: 11px; outline: none; padding: 2px 0 7px; }
+.sample-prompt > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sample-prompt > div > span { display: flex; align-items: center; gap: 5px; font-size: 9px; color: var(--muted); }
+.prompt-button { width: 29px; height: 29px; border: 0; background: var(--accent); color: var(--surface); display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; }
+:root[data-theme="dark"] .prompt-button { color: #112c24; }
+.operation-details { font-size: 10px; color: var(--muted); margin-top: 15px; }
+.operation-details summary { list-style-position: inside; padding: 4px 0; }
+.operation-details pre, .operation-details > p { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--surface-soft); border: 1px solid var(--border); border-radius: 5px; margin: 7px 0; line-height: 1.7; }
+.git-example-context { padding: 24px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.git-example-context strong { font-size: 11px; font-weight: 500; }
+.git-example-context > span:last-child { color: var(--muted); font-size: 9px; margin-left: auto; }
+.git-steps { padding: 0; list-style: none; margin: 0 0 24px; }
+.git-steps li { display: flex; align-items: center; gap: 11px; margin-bottom: 18px; color: var(--accent-text); }
+.git-steps li > div { display: flex; flex-direction: column; }
+.git-steps strong { color: var(--text); font-size: 11px; font-weight: 500; }
+.git-steps li span { color: var(--muted); font-size: 10px; }
+.git-steps li > span { margin-left: auto; font: 10px ui-monospace, monospace; }
+.git-sample-note { font-size: 10px; color: var(--muted); margin: 22px 24px; }
+.git-result-closed { min-height: 250px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--muted); gap: 10px; }
+.git-result-closed p { font-size: 12px; margin: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+@keyframes status-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+@media (max-width: 550px) { .feedback-mode { margin-inline: 20px; }.sample-chat, .feedback-area { padding-inline: 20px; }.sample-prompt { margin-inline: 20px; }.sample-controls { margin-inline: 20px; } }

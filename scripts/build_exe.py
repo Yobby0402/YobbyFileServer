@@ -20,6 +20,10 @@ except Exception:
 
 T = TypeVar('T')
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
+from scripts.build_workbench import build_workbench
+from scripts.check_workbench_assets import check_workbench_assets
+
 DIST_DIR = Path('dist')
 BUILD_VARIANTS = ('main',)
 VARIANT_ALIASES = {
@@ -319,6 +323,8 @@ def verify_dist_resources(include_external_mcp_exe=False):
         Path('dist/static/js/drawio_ai_panel.js'),
         Path('dist/static/libs/purify/purify.min.js'),
         Path('dist/templates/partials/local_ai_dock.html'),
+        Path('dist/static/workbench/index.html'),
+        Path('dist/static/workbench/.vite/manifest.json'),
         Path('dist/mcp_server.py'),
         Path('dist/README.md'),
         Path('dist/CHANGELOG.md'),
@@ -356,6 +362,12 @@ def verify_dist_resources(include_external_mcp_exe=False):
         log('[ERROR] 以下关键文件缺失:')
         for item in missing:
             log(f'  - {item}')
+        return False
+
+    try:
+        check_workbench_assets(Path('dist/static/workbench'))
+    except (OSError, ValueError) as error:
+        log(f'[ERROR] 新版工作台资源校验失败: {error}')
         return False
 
     log('[OK] 关键打包文件校验通过')
@@ -414,6 +426,9 @@ def run_build_flow(variant: Optional[str] = None):
     # 检查图标文件
     if not Path('文件服务器.ico').exists():
         log('[WARN] 未找到图标文件 文件服务器.ico')
+
+    if not build_workbench():
+        raise SystemExit(1)
     
     build_external_mcp = should_build_external_mcp_exe()
     total_steps = 5 if build_external_mcp else 4

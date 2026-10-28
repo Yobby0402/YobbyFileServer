@@ -1115,6 +1115,9 @@ def init_app(app):
     register_model_review_routes(app, is_logged_in)
     register_pcb_assembly_routes(app, is_logged_in)
 
+    from .workbench_routes import register_workbench_routes
+    register_workbench_routes(app, is_logged_in)
+
     def _todo_kb_root_dir() -> str:
         return str(app.config.get('ROOT_DIR') or project_base_dir())
 

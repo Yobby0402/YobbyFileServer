@@ -1,0 +1,12 @@
+.ai-drawer { position: fixed; inset: 12px 12px 12px auto; margin: 0; padding: 0; width: 400px; max-width: calc(100vw - 24px); height: calc(100dvh - 24px); max-height: none; border: 1px solid var(--border); border-radius: 13px; color: var(--text); background: var(--surface); box-shadow: var(--shadow); }
+.ai-drawer[open] { display: flex; flex-direction: column; animation: drawer-appear 200ms ease-out; }
+.ai-drawer:not([open]) * { animation: none !important; }
+.ai-drawer::backdrop { background: #071b1960; }
+.drawer-heading { display: flex; align-items: center; gap: 11px; padding: 22px; border-bottom: 1px solid var(--border); color: var(--accent-text); }
+.drawer-heading h2 { font-size: 13px; margin: 0 0 3px; color: var(--text); }
+.drawer-heading p { margin: 0; color: var(--muted); font-size: 10px; }
+.drawer-heading .icon-button { margin-left: auto; }
+.drawer-content { overflow-y: auto; flex: 1; overscroll-behavior: contain; }
+.ai-drawer > footer { border-top: 1px solid var(--border); padding: 18px 24px; }
+.ai-drawer > footer a { font-size: 11px; }
+@keyframes drawer-appear { from { opacity: .6; transform: translateX(8px); } to { opacity: 1; transform: translateX(0); } }

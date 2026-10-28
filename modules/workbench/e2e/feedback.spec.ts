@@ -1,0 +1,25 @@
+import { test, expect } from '@playwright/test'
+import { login } from './helpers'
+
+test('feedback samples distinguish real phase progress, generation, stop, and a persistent Git result', async ({ page }) => {
+  await login(page, '/workbench/samples')
+  const feedback = page.getByRole('region', { name: '操作反馈', exact: true })
+  await feedback.getByLabel('AI 示例状态').selectOption('loading')
+  await expect(feedback.getByRole('progressbar', { name: '模型加载进度' })).toBeVisible()
+  await expect(feedback).toContainText('64%')
+  await feedback.getByLabel('AI 示例状态').selectOption('generating')
+  await expect(feedback.getByRole('progressbar')).toHaveCount(0)
+  await feedback.getByRole('button', { name: '停止示例' }).click()
+  await expect(feedback.getByRole('status')).toContainText('已停止')
+  await expect(feedback).toContainText('先整理文件，再梳理任务')
+  await feedback.getByLabel('AI 示例状态').selectOption('failed')
+  await expect(feedback.getByRole('status')).toContainText('生成失败')
+  await feedback.getByRole('button', { name: 'Git 同步', exact: true }).click()
+  await feedback.getByLabel('Git 示例状态').selectOption('success')
+  await expect(feedback.getByRole('status')).toContainText('同步完成')
+  await feedback.getByText('技术详情', { exact: true }).click()
+  await expect(feedback).toContainText('Already up to date.')
+  await feedback.getByRole('button', { name: '关闭结果' }).click()
+  await expect(feedback.getByRole('status')).toHaveCount(0)
+  await expect(feedback.getByRole('button', { name: '再次打开结果' })).toBeVisible()
+})
