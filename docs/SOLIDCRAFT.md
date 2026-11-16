@@ -8,7 +8,9 @@
 
 已构建固定版本的真实 SolidCraft Web 编辑器及原生文件字节桥接，安装在 `static/solidcraft/`。带孔 L 形支架的原生保存重开、参数修改、STEP 导出再导入与 STL 几何已通过真实浏览器验证。没有编辑器资源时，`/cad/` 仍返回 503，并显示“编辑器尚未接入”，保存按钮禁用。
 
-正式部署沿用现有 Docker 容器 `yobboyfileserver-yobboy-file-server-1`，HTTP 端口 5001，仓库挂载至 `/app`。资源已安装，但本轮启动该容器的操作被工具自动审批检查以 `blocked by policy` 拒绝，未提供更具体原因；因此不能宣称正式服务已启动。可在本机执行 `docker start yobboyfileserver-yobboy-file-server-1`，随后访问 `http://127.0.0.1:5001/cad/` 并使用原站点密码登录。
+用户随后明确改用 Python 启动，已在本机后台运行，沿用仓库 `config.ini`：HTTP 端口 4298，文件库 `F:\Work`，数据目录 `F:\Work\YFS\data`。本机访问 `http://127.0.0.1:4298/cad/`，当前局域网地址为 `http://192.168.109.25:4298/cad/`，使用原站点密码登录。原有串口 HTTPS 兼容入口同时监听 4299。
+
+在仓库根目录手动启动的等价命令为 `python main.py run build/python-server-info.json`；第三个参数使现有启动入口关闭调试模式。本次使用隐藏后台进程启动，PID 记录于 `build/python-server.pid`，输出位于 `output/python-server.stdout.log` 与 `output/python-server.stderr.log`。本次启动不包含开机自启配置。
 
 构建与更新：在仓库根目录运行 `python scripts/build_solidcraft.py`，详见 [构建说明](../modules/solidcraft/README.md)。源码、Rust 和 Trunk 版本固定，源码归档校验 SHA-256；生成资源不入 Git。当前资源约 178 MiB，其中 WASM 约 169 MiB，首访需要从服务器下载。全部编辑器资源和字体均为本地资源。
 
@@ -89,4 +91,4 @@ npm test
 - Python 全量重跑仍为 241 通过、2 跳过、1 项上述既有上传失败。前端构建与类型检查通过。
 - 上游 `cargo xtask ci` 的格式、资源/分层/共享模块检查及整仓 Clippy 通过。原生测试中 `smlib::ops::tests::a_variable_round_with_a_corner_in_its_law_is_its_balls_union` 在 `crates/smlib/src/ops_tests.rs:326` 返回 `Unsupported`；单独运行仍失败，该测试源码 SHA-256 与固定上游归档一致。未修改范围外的几何算法；确认失败后停止其余上游检查，所以整套 CI 未通过，剩余原生测试、WASM 检查、文档测试及上游离线测试不记为通过。日志保存在本机 `output/cad-upstream-ci.log`，构建日志为 `output/cad-upstream-build.log`。
 - Standards 审查：修复构建脚本换行格式与构建容器唯一命名/清理问题后通过。Spec 审查：修复干净克隆首次安装缺少 build 目录后通过。均覆盖本轮未提交改动及新增文件。
-- 正式服务启动受自动审批阻止，尚未执行正式端口上的登录及保存验收。下一步由用户启动现有容器，按本文入口完成正式部署验收。
+- 最初 Docker 启动受自动审批阻止；用户随后明确改用 Python。已在实际 4298 端口通过浏览器验收未登录拒绝、站点登录、真实编辑器加载、原生文件写入与重开，10×20×30 mm 实体重开后体积为 6000 mm³。临时验收文件位于构建目录，已清理；服务保持后台运行。截图为 `output/playwright/cad-validation/python-deployment.png`。部署及计划文档已同步。
