@@ -30,6 +30,7 @@ test('CAD edit is separate from the existing file preview', async ({ page, reque
 
 test('missing editor is explicit and does not enable save', async ({ page }) => {
   await login(page)
+  await page.route('**/static/solidcraft/index.html*', route => route.fulfill({ status: 404 }))
   await page.goto('/cad/')
   await expect(page.locator('#notice')).toContainText('编辑器尚未接入')
   await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled()

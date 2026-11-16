@@ -99,5 +99,5 @@ llama_cpp_python-*.tar.gz
 /playwright/.auth/
 /output/playwright/
 
-# SolidCraft runtime is not bundled while upstream integration permission is pending.
+# SolidCraft generated runtime; rebuild with scripts/build_solidcraft.py.
 /static/solidcraft/

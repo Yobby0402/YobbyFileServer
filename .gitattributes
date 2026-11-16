@@ -1,0 +1,2 @@
+modules/solidcraft/*.sh text eol=lf
+modules/solidcraft/*.patch text eol=lf whitespace=-blank-at-eol

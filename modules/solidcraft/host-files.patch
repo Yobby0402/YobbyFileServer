@@ -1,0 +1,201 @@
+diff --git a/apps/solidcraft-web/src/api.rs b/apps/solidcraft-web/src/api.rs
+--- a/apps/solidcraft-web/src/api.rs
++++ b/apps/solidcraft-web/src/api.rs
+@@ -23,6 +23,7 @@
+     sender: Sender<ControlRequest>,
+     pending: Rc<RefCell<Vec<Pending>>>,
+     ctx: egui::Context,
++    host_files: crate::host_files::HostFiles,
+ }
+ 
+ fn params(value: &JsValue) -> Result<Value, String> {
+@@ -41,8 +42,8 @@
+ }
+ 
+ impl Api {
+-    pub fn install(sender: Sender<ControlRequest>, ctx: egui::Context) -> Result<Self, JsValue> {
+-        let api = Self { sender, pending: Rc::default(), ctx };
++    pub fn install(sender: Sender<ControlRequest>, ctx: egui::Context, editor: bool) -> Result<Self, JsValue> {
++        let api = Self { sender, pending: Rc::default(), ctx, host_files: Default::default() };
+         let object = js_sys::Object::new();
+         let request = api.clone();
+         let execute = api.clone();
+@@ -83,6 +84,9 @@
+         ] {
+             js_sys::Reflect::set(&object, &name.into(), &function)?;
+         }
++        if editor {
++            api.host_files.install(&object, api.ctx.clone())?;
++        }
+         let window = web_sys::window().ok_or_else(|| error("no window"))?;
+         js_sys::Reflect::set(&window, &"solidcraft".into(), &object)?;
+         Ok(api)
+@@ -107,7 +111,8 @@
+         })
+     }
+ 
+-    pub fn poll(&self) {
++    pub fn poll(&self, session: &mut solidcraft_engine::Session) {
++        self.host_files.poll(session);
+         let mut completed = Vec::new();
+         self.pending.borrow_mut().retain_mut(|pending| {
+             let result = match pending.reply.try_recv() {
+diff --git a/apps/solidcraft-web/src/main.rs b/apps/solidcraft-web/src/main.rs
+--- a/apps/solidcraft-web/src/main.rs
++++ b/apps/solidcraft-web/src/main.rs
+@@ -17,6 +17,8 @@
+ mod easyprint;
+ #[cfg(target_arch = "wasm32")]
+ mod files;
++#[cfg(target_arch = "wasm32")]
++mod host_files;
+ #[cfg(target_arch = "wasm32")]
+ mod install;
+ #[cfg(any(target_arch = "wasm32", test))]
+@@ -1153,7 +1155,7 @@
+             self.load_other_tabs_prefs();
+             self.tick_font(ctx);
+             self.app.logic(ctx);
+-            self.api.poll();
++            self.api.poll(&mut self.app.session);
+             self.space_mouse.logic(&mut self.app, ctx);
+             self.files_tick(ctx);
+             UNSAVED.with(|u| u.set(self.asks_before_unload()));
+@@ -1389,7 +1391,7 @@
+                             app.home.show(rev);
+                         }
+                         let mouse_buttons = crate::mouse_buttons::install(&window, &mouse_canvas, &cc.egui_ctx);
+-                        let api = Api::install(sender, cc.egui_ctx.clone()).map_err(|e| format!("SolidCraft browser API: {e:?}"))?;
++                        let api = Api::install(sender, cc.egui_ctx.clone(), launch.editor).map_err(|e| format!("SolidCraft browser API: {e:?}"))?;
+                         let font_language = app.preferences.language.clone();
+                         let linked = crate::linked::Download::start(launch.open.as_deref(), &cc.egui_ctx);
+                         let full_url = window.location().href().ok().and_then(|value| url::Url::parse(&value).ok()).map(|url| launch.full_app_url(url));
+diff --git a/apps/solidcraft-web/src/host_files.rs b/apps/solidcraft-web/src/host_files.rs
+--- /dev/null
++++ b/apps/solidcraft-web/src/host_files.rs
+@@ -0,0 +1,125 @@
++//! Native design bytes for an editing embed whose host owns the file library.
++
++use std::cell::RefCell;
++use std::rc::Rc;
++
++use js_sys::{Function, Object, Promise, Reflect, Uint8Array};
++use solidcraft_engine::{Session, io};
++use wasm_bindgen::{JsValue, closure::Closure};
++
++const PREFIX: &str = "/yobboy-host/";
++const MAX_BYTES: u64 = 64 * 1024 * 1024;
++const MAX_FILES: usize = 8;
++const MAX_PENDING: usize = 4;
++
++#[derive(Clone, Default)]
++pub struct HostFiles {
++    pending: Rc<RefCell<Vec<(Function, Function)>>>,
++}
++
++fn error(message: impl ToString) -> JsValue {
++    js_sys::Error::new(&message.to_string()).into()
++}
++
++fn filename(name: &str) -> Result<(), JsValue> {
++    if name.is_empty()
++        || name.len() > 180
++        || name.starts_with('.')
++        || name.ends_with('.')
++        || !name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
++    {
++        return Err(error("invalid host file name"));
++    }
++    Ok(())
++}
++
++fn path(path: &str) -> Result<(), JsValue> {
++    filename(path.strip_prefix(PREFIX).ok_or_else(|| error("path is outside host files"))?)
++}
++
++fn write_file(name: String, bytes: Uint8Array) -> Result<String, JsValue> {
++    filename(&name)?;
++    let length = u64::from(bytes.length());
++    if length == 0 || length > MAX_BYTES {
++        return Err(error("host file must contain 1 byte to 64 MiB"));
++    }
++    let target = format!("{PREFIX}{name}");
++    let files = io::vfs::list(PREFIX);
++    let others: Vec<_> = files.iter().filter(|(p, _)| p != &target).collect();
++    if others.len() >= MAX_FILES || others.iter().map(|(_, size)| *size).sum::<u64>() + length > MAX_BYTES * 2 {
++        return Err(error("host temporary files are full; remove files before adding another"));
++    }
++    io::vfs::insert(&target, bytes.to_vec());
++    Ok(target)
++}
++
++fn read_file(target: String) -> Result<Uint8Array, JsValue> {
++    path(&target)?;
++    if io::vfs::len(&target).map_err(error)? > MAX_BYTES {
++        return Err(error("host file exceeds 64 MiB"));
++    }
++    let bytes = io::vfs::read(&target, MAX_BYTES as usize).map_err(error)?;
++    Ok(Uint8Array::from(bytes.as_slice()))
++}
++
++fn remove_file(target: String) -> Result<(), JsValue> {
++    path(&target)?;
++    if io::vfs::exists(&target) {
++        io::vfs::remove(&target).map_err(error)?;
++    }
++    Ok(())
++}
++
++fn snapshot(session: &mut Session) -> Result<JsValue, JsValue> {
++    let revision = session.design_revision();
++    let bytes = io::write_design_container(&session.design()).map_err(error)?;
++    if bytes.len() as u64 > MAX_BYTES {
++        return Err(error("design exceeds the host's 64 MiB file limit"));
++    }
++    let result = Object::new();
++    Reflect::set(&result, &"bytes".into(), &Uint8Array::from(bytes.as_slice()))?;
++    Reflect::set(&result, &"revision".into(), &JsValue::from_f64(revision as f64))?;
++    Reflect::set(&result, &"document_id".into(), &session.document_id.clone().into())?;
++    Ok(result.into())
++}
++
++impl HostFiles {
++    pub fn install(&self, object: &Object, ctx: egui::Context) -> Result<(), JsValue> {
++        let host = Object::new();
++        let pending = self.pending.clone();
++        let take_snapshot = Closure::<dyn Fn() -> Promise>::new(move || {
++            if pending.borrow().len() >= MAX_PENDING {
++                return Promise::reject(&error("too many pending host snapshots"));
++            }
++            Promise::new(&mut |resolve, reject| {
++                pending.borrow_mut().push((resolve, reject));
++                ctx.request_repaint();
++            })
++        });
++        for (name, function) in [
++            ("writeFile", Closure::<dyn Fn(String, Uint8Array) -> Result<String, JsValue>>::new(write_file).into_js_value()),
++            ("readFile", Closure::<dyn Fn(String) -> Result<Uint8Array, JsValue>>::new(read_file).into_js_value()),
++            ("removeFile", Closure::<dyn Fn(String) -> Result<(), JsValue>>::new(remove_file).into_js_value()),
++            ("snapshot", take_snapshot.into_js_value()),
++        ] {
++            Reflect::set(&host, &name.into(), &function)?;
++        }
++        Reflect::set(object, &"hostFiles".into(), &host)?;
++        Ok(())
++    }
++
++    /// Resolve each request from one synchronous design state, without marking anything saved.
++    pub fn poll(&self, session: &mut Session) {
++        let pending = std::mem::take(&mut *self.pending.borrow_mut());
++        for (resolve, reject) in pending {
++            match snapshot(session) {
++                Ok(value) => {
++                    let _ = resolve.call1(&JsValue::UNDEFINED, &value);
++                }
++                Err(error) => {
++                    let _ = reject.call1(&JsValue::UNDEFINED, &error);
++                }
++            }
++        }
++    }
++}
