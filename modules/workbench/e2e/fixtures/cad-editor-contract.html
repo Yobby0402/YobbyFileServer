@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- External editor contract double. This does not implement or validate CAD geometry/.sc. -->
+<html lang="zh-CN"><body>
+<label>测试尺寸<input id="dimension" value="10"></label>
+<button id="switch">切换测试设计</button>
+<script>
+let revision = 1;
+let documentId = 'contract-document';
+const files = new Map();
+const field = document.getElementById('dimension');
+field.addEventListener('input', () => revision++);
+document.getElementById('switch').onclick = () => { documentId += '-next'; revision++; };
+window.solidcraft = {
+    hostFiles: {
+        writeFile(name, bytes) { const path = '/yobboy-host/' + name; files.set(path, bytes); return path; },
+        readFile(path) { return files.get(path); },
+        removeFile(path) { files.delete(path); },
+        async snapshot() {
+            return { revision, document_id: documentId,
+                bytes: new TextEncoder().encode(JSON.stringify({ dimension: field.value })) };
+        },
+    },
+    async request(method, params) {
+        if (method === 'document.revision') return { revision, document_id: documentId };
+        if (method === 'document.saved' && revision !== params.revision) throw new Error('design changed');
+        return {};
+    },
+    async execute(command, params) {
+        if (command === 'doc.open') {
+            const content = new TextDecoder().decode(files.get(params.path));
+            field.value = params.path.endsWith('.sc') ? JSON.parse(content).dimension : '25';
+            revision++;
+        }
+        if (command === 'file.export') files.set(params.path, new TextEncoder().encode('export contract bytes'));
+        return {};
+    },
+};
+</script></body></html>

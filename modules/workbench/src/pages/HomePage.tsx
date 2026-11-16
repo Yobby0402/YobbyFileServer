@@ -9,7 +9,7 @@ export function HomePage() {
         <div className="hero-art" aria-hidden="true"><div className="hero-grid" /><div className="hero-paper paper-one" /><div className="hero-paper paper-two"><i /><i /><i /></div><div className="hero-folder"><Folder size={115} strokeWidth={0.9} /></div><span className="art-orbit orbit-one" /><span className="art-orbit orbit-two" /></div>
       </section>
       <section aria-labelledby="workspaces-heading">
-        <div className="section-heading"><div><h2 id="workspaces-heading">你的工作区 <span>06</span></h2><p>熟悉的工具，随时开始。</p></div><span className="section-meta">ALL WORKSPACES</span></div>
+        <div className="section-heading"><div><h2 id="workspaces-heading">你的工作区 <span>{String(workspaces.length).padStart(2, '0')}</span></h2><p>熟悉的工具，随时开始。</p></div><span className="section-meta">ALL WORKSPACES</span></div>
         <div className="workspace-grid">
           {workspaces.map(({ name, label, description, detail, href, icon: Icon, color }, index) => (
             <a className={`workspace-card tone-${color}`} href={href} key={href}>

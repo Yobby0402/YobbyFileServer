@@ -18,8 +18,8 @@ for (const width of [375, 768, 1440]) {
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
       await login(page)
       await expect(page.getByRole('button', { name: `切换为${theme === 'dark' ? '浅' : '深'}色主题` })).toBeVisible()
-      const workspaces = page.getByRole('region', { name: '你的工作区 06' })
-      await expect(workspaces.getByRole('link')).toHaveCount(6)
+      const workspaces = page.getByRole('region', { name: '你的工作区 07' })
+      await expect(workspaces.getByRole('link')).toHaveCount(7)
       await expect(workspaces.getByRole('link').last()).toBeVisible()
       if (width < 900) {
         const toggle = page.getByRole('button', { name: '切换导航' })

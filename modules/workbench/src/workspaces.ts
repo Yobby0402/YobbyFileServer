@@ -7,4 +7,5 @@ export const workspaces = [
   { name: '本地离线 ERP', label: 'OPERATIONS', description: '连接物料与生产，掌握业务脉络。', detail: '库存 · BOM · 工单', href: '/erp', icon: Boxes, color: 'amber' },
   { name: 'Draw.io 编辑器', label: 'DESIGN', description: '用一张图，把复杂的事情讲清楚。', detail: '流程图 · 架构图 · AI', href: '/drawio_main', icon: Workflow, color: 'rose' },
   { name: '串口调试助手', label: 'DEVICES', description: '连接设备，让每一次通信清晰可见。', detail: '连接 · 收发 · 诊断', href: '/serial_tool', icon: Cable, color: 'cyan' },
+  { name: '在线 CAD', label: 'CAD', description: '在线编辑入口，设计保存到文件库。', detail: '编辑器待接入', href: '/cad/', icon: Boxes, color: 'green' },
 ]

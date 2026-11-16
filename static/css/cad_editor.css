@@ -1,0 +1,22 @@
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; background: #182029; color: #e8edf2; }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100dvh; display: flex; flex-direction: column; }
+header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; flex-wrap: wrap; border-bottom: 1px solid #475362; }
+a { color: #a7d5ff; }
+#design-name { max-width: 35vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#save-state { color: #c2ccd6; font-size: 14px; }
+nav { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+button, input, select { font: inherit; padding: 8px 12px; border: 1px solid #718195; border-radius: 5px; }
+button { cursor: pointer; background: #263544; color: #f0f5fa; }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, a:focus-visible { outline: 3px solid #8acaff; outline-offset: 2px; }
+#save { background: #22654e; }
+#notice { margin: 0; padding: 10px 16px; color: #ffe2ac; background: #493616; }
+iframe { border: 0; width: 100%; flex: 1; min-height: 0; background: #20252b; }
+dialog { width: min(480px, 95vw); background: #202b36; color: #edf2f7; border: 1px solid #718195; border-radius: 10px; padding: 24px; }
+dialog::backdrop { background: #0008; }
+dialog label { display: grid; gap: 7px; margin: 14px 0; }
+dialog p { font-size: 14px; overflow-wrap: anywhere; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+#save-dialog-error { color: #ffc6b9; }
+@media (max-width: 720px) { nav { margin-left: 0; } #design-name { max-width: 65vw; } }

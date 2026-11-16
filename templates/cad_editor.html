@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>在线 CAD · 文件库</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/cad_editor.css') }}">
+</head>
+<body>
+    <header>
+        <a href="/file_browser" target="_blank" rel="noopener">文件库</a>
+        <strong id="design-name">新建设计</strong>
+        <span id="save-state" role="status">正在加载编辑器…</span>
+        <nav aria-label="设计操作">
+            <button id="save" disabled>保存</button>
+            <button id="save-as" disabled>另存为</button>
+            <button id="export-step" disabled>导出 STEP</button>
+            <button id="export-stl" disabled>导出 STL</button>
+        </nav>
+    </header>
+    <p id="notice" role="alert" hidden></p>
+    <iframe id="cad-frame" inert title="SolidCraft 在线 CAD 编辑器" allow="clipboard-read; clipboard-write"></iframe>
+    <dialog id="save-dialog" aria-labelledby="save-title">
+        <form id="save-form">
+            <h2 id="save-title">保存到文件库</h2>
+            <p>选择目录并输入文件名。已存在的文件不会被覆盖。</p>
+            <label>保存目录 <select id="save-directory"></select></label>
+            <button type="button" id="parent-directory">上一级</button>
+            <p id="directory-path">/</p>
+            <label>文件名 <input id="save-name" required maxlength="180" autocomplete="off" value="新建设计.sc"></label>
+            <p id="save-dialog-error" role="alert"></p>
+            <div class="dialog-actions">
+                <button type="button" id="cancel-save">取消</button>
+                <button type="submit">保存到此目录</button>
+            </div>
+        </form>
+    </dialog>
+    <script type="module" src="{{ url_for('static', filename='js/cad_editor.js') }}"></script>
+</body>
+</html>

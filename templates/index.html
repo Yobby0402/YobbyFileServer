@@ -1340,6 +1340,11 @@
                                             item.name }}</a>
                                         {% endif %}
                                         <div class="file-actions">
+                                            {% if ext in ['sc', 'step', 'stp'] %}
+                                            <a href="{{ url_for('cad_editor', path=item.path) }}" class="edit-btn"
+                                                target="_blank" rel="noopener" aria-label="编辑 {{ item.name }}"
+                                                title="编辑 {{ item.name }}"><i class="fas fa-edit"></i></a>
+                                            {% endif %}
                                             <button class="share-btn" title="分享 {{ item.name }}"
                                                 data-filepath="{{ item.path }}" data-filename="{{ item.name }}">
                                                 <i class="fas fa-share-alt"></i>
