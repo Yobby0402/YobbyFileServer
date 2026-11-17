@@ -54,6 +54,7 @@ class TodoSpeechServiceManager:
         idle_shutdown_seconds: int = 60,
         status_path: Optional[str] = None,
         model_dir: str = "",
+        long_audio: bool = False,
     ) -> None:
         self.enabled = bool(enabled)
         self.service_url = str(service_url or "").strip()
@@ -61,7 +62,10 @@ class TodoSpeechServiceManager:
         self.idle_shutdown_seconds = max(10, int(idle_shutdown_seconds or 60))
         self.status_path = status_path or speech_status_file_path()
         self.model_dir = str(model_dir or "").strip()
+        self.long_audio = long_audio
         self.log_path = speech_service_log_file_path()
+        if long_audio:
+            self.log_path = os.path.join(os.path.dirname(self.status_path), "voice-notes-service.log")
         self._lock = threading.RLock()
         self._process: Optional[subprocess.Popen] = None
         self._idle_timer: Optional[threading.Timer] = None
@@ -226,6 +230,7 @@ class TodoSpeechServiceManager:
                         "TODO_SPEECH_PORT": str(parsed.port or 8899),
                         "TODO_SPEECH_DEVICE": environment.get("TODO_SPEECH_DEVICE", "cuda:0"),
                         "TODO_SPEECH_MODEL_DIR": self.model_dir,
+                        "TODO_SPEECH_LONG_AUDIO": "1" if self.long_audio else "0",
                     }
                 )
                 os.makedirs(os.path.dirname(self.log_path), exist_ok=True)

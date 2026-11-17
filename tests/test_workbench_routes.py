@@ -36,6 +36,15 @@ def test_workbench_deep_link_requires_site_login_not_todo_direct_access(client):
     assert parse_qs(destination.query)["next"] == ["/workbench/samples?section=history"]
 
 
+def test_voice_notes_login_preserves_note_context(client):
+    response = client.get("/voice-notes?note=abc")
+    assert parse_qs(urlsplit(response.location).query)["next"] == ["/voice-notes?note=abc"]
+    client.post("/login", data={"password": "ui1234"}, headers={"Accept": "application/json"})
+    response = client.get("/workbench/login", query_string={"next": "/voice-notes?note=abc"})
+    assert response.location == "/voice-notes?note=abc"
+    assert client.get("/voice-notes?note=abc").status_code == 200
+
+
 @pytest.mark.parametrize("destination", ["https://example.com", "//example.com", "https://[", "/workbench/\\evil", "/workbench/login"])
 def test_login_return_stays_inside_the_new_workbench(client, destination):
     client.post("/login", data={"password": "ui1234"}, headers={"Accept": "application/json"})

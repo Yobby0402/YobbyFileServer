@@ -18,6 +18,9 @@ _model: Any = None
 _model_error = ""
 _model_lock = threading.Lock()
 _inference_lock = threading.Lock()
+_loaded_backend = ""
+_loaded_model_dir = ""
+_job: Dict[str, Any] = {}
 MODEL_CACHE_ROOT = Path(
     os.environ.get(
         "TODO_SPEECH_MODEL_CACHE",
@@ -62,7 +65,7 @@ def _local_model_path(environment_name: str) -> str:
 
 
 def _load_model() -> Any:
-    global _model, _model_error
+    global _model, _model_error, _loaded_backend, _loaded_model_dir
     with _model_lock:
         if _model is not None:
             return _model
@@ -75,7 +78,13 @@ def _load_model() -> Any:
             device = os.environ.get("TODO_SPEECH_DEVICE", "cuda:0")
             vad_folder = _local_model_path("TODO_SPEECH_VAD_MODEL")
             speaker_folder = _local_model_path("TODO_SPEECH_SPK_MODEL")
-            if backend == "qwen":
+            if os.environ.get("TODO_SPEECH_LONG_AUDIO") == "1":
+                if backend != "sensevoice":
+                    raise RuntimeError("语音笔记长录音模式仅支持 SenseVoiceSmall")
+                from sensevoice_long import SenseVoiceLongModel
+                _model = SenseVoiceLongModel(model_folder, vad_folder, speaker_folder, device)
+                _model.progress = lambda **values: _job.update(values)
+            elif backend == "qwen":
                 from qwen_backend import QwenSpeechModel
 
                 _model = QwenSpeechModel(model_folder, vad_folder, speaker_folder, device)
@@ -91,6 +100,7 @@ def _load_model() -> Any:
                     output_timestamp=True,
                     disable_update=True,
                 )
+            _loaded_backend, _loaded_model_dir = backend, model_folder
             return _model
         except Exception as exc:
             _model_error = str(exc)
@@ -148,30 +158,40 @@ def health() -> Dict[str, Any]:
         "ok": _model is not None,
         "state": "ready" if _model is not None else ("failed" if _model_error else "starting"),
         "error": _model_error,
+        "backend": _loaded_backend,
+        "model_dir": _loaded_model_dir,
+        "long_audio": os.environ.get("TODO_SPEECH_LONG_AUDIO") == "1",
+        "job": dict(_job),
     }
 
 
 @app.post("/transcribe")
-async def transcribe(file: UploadFile = File(...)) -> Dict[str, Any]:
+@app.post("/transcribe-long")
+def transcribe(file: UploadFile = File(...)) -> Dict[str, Any]:
     suffix = os.path.splitext(file.filename or "audio.wav")[1] or ".wav"
     descriptor, temporary_path = tempfile.mkstemp(prefix="todo-speech-", suffix=suffix)
     os.close(descriptor)
     try:
         with open(temporary_path, "wb") as target:
-            while data := await file.read(1024 * 1024):
+            while data := file.file.read(1024 * 1024):
                 target.write(data)
         try:
             model = _load_model()
             with _inference_lock:
+                _job.clear()
+                _job.update(stage="decoding")
                 write_status("transcribing", "正在转写录音")
-                result = model.generate(
-                    input=temporary_path,
-                    language="auto",
-                    use_itn=True,
-                    batch_size_s=60,
-                    merge_vad=True,
-                    merge_length_s=15,
-                )
+                try:
+                    result = model.generate(
+                        input=temporary_path,
+                        language="auto",
+                        use_itn=True,
+                        batch_size_s=60,
+                        merge_vad=True,
+                        merge_length_s=15,
+                    )
+                finally:
+                    _job.clear()
                 write_status("ready", "本地语音服务已就绪")
         except Exception as exc:
             write_status("failed", f"语音转写失败：{exc}")
@@ -186,6 +206,6 @@ async def transcribe(file: UploadFile = File(...)) -> Dict[str, Any]:
         duration_ms = max((segment["end_ms"] for segment in segments), default=0)
         return {"text": text, "duration_ms": duration_ms, "segments": segments}
     finally:
-        await file.close()
+        file.file.close()
         if os.path.exists(temporary_path):
             os.remove(temporary_path)

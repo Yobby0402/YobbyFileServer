@@ -18,7 +18,7 @@ export default defineConfig({
     { name: 'edge', use: { ...devices['Desktop Edge'], channel: 'msedge' } },
   ],
   webServer: {
-    command: 'python ../../scripts/ui_test_server.py',
+    command: 'python ../../scripts/ui_test_server.py --voice-speech-stub',
     url: 'http://127.0.0.1:5179/login',
     reuseExistingServer: false,
     timeout: 30_000,

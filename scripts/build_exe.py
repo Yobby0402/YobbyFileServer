@@ -340,6 +340,7 @@ def verify_dist_resources(include_external_mcp_exe=False):
         Path('dist/yobboy_file_server/resources/model_review_3d_template.docx'),
         Path('dist/yobboy_file_server/todo_manager.py'),
         Path('dist/speech_service/launcher.py'),
+        Path('dist/speech_service/sensevoice_long.py'),
     ]
     erp_paths = [
         Path('templates/local_erp.html'),

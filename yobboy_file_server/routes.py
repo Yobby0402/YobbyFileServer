@@ -1118,6 +1118,9 @@ def init_app(app):
     from .workbench_routes import register_workbench_routes
     register_workbench_routes(app, is_logged_in)
 
+    from .voice_notes_routes import register_voice_notes_routes
+    register_voice_notes_routes(app, is_logged_in)
+
     from .cad_routes import register_cad_routes
     register_cad_routes(app, is_logged_in)
 

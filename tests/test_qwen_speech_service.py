@@ -2,6 +2,8 @@
 
 import importlib
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -47,6 +49,67 @@ def test_http_contract_retains_speaker_text_and_times(service_modules, monkeypat
         ],
     }
     assert not Path(seen_paths[0]).exists()
+
+
+def test_health_remains_responsive_during_slow_inference(service_modules, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    entered = threading.Event()
+    release = threading.Event()
+
+    def generate(**_kwargs):
+        entered.set()
+        release.wait(5)
+        return [{"text": "done"}]
+
+    monkeypatch.setattr(service_modules, "_model", SimpleNamespace(generate=generate))
+    with TestClient(service_modules.app) as client, ThreadPoolExecutor() as pool:
+        inference = pool.submit(client.post, "/transcribe", files={"file": ("test.wav", b"audio")})
+        assert entered.wait(3)
+        health = pool.submit(client.get, "/health")
+        try:
+            assert health.result(timeout=1).status_code == 200
+        finally:
+            release.set()
+        assert inference.result(timeout=3).status_code == 200
+
+
+def test_long_audio_has_recording_wide_speakers_and_bounded_waveform_requests(service_modules, monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    import soundfile as sf
+    import torch
+    long_audio = importlib.import_module("sensevoice_long")
+    seen_lengths = []
+
+    def external_model(**options):
+        if options["model"] == "vad":
+            return SimpleNamespace(generate=lambda input, **_kw: [{"value": [[0, len(input) // 16]]}])
+        if options["model"] == "speaker":
+            def embed(input, **_kw):
+                # CAM++ returns one result containing a batch of vectors.
+                vectors = [[1.0, 0.0] if np.mean(audio) > 0 else [0.0, 1.0] for audio in input]
+                return [{"spk_embedding": torch.tensor(vectors)}]
+            return SimpleNamespace(generate=embed)
+
+        def recognize(input, **_kw):
+            seen_lengths.append(len(input))
+            return [{"text": "first" if np.mean(input) > 0 else "second"}]
+        return SimpleNamespace(generate=recognize)
+
+    monkeypatch.setattr(long_audio, "AutoModel", external_model)
+    model = long_audio.SenseVoiceLongModel("asr", "vad", "speaker", "cpu")
+    monkeypatch.setattr(service_modules, "_model", model)
+    audio = tmp_path / "two-speakers.wav"
+    sf.write(audio, np.concatenate([np.full(60 * 16000, .2), np.full(60 * 16000, -.2)]), 16000)
+    with TestClient(service_modules.app) as client, audio.open("rb") as source:
+        response = client.post("/transcribe-long", files={"file": ("two.wav", source)})
+    assert response.status_code == 200, response.text
+    segments = response.json()["segments"]
+    assert [(segment["speaker"], segment["text"]) for segment in segments] == [
+        ("SPK0", "first"), ("SPK0", "first"), ("SPK1", "second"), ("SPK1", "second"),
+    ]
+    assert max(seen_lengths) <= 30 * 16000
+    assert segments[-1]["end_ms"] == 120000
 
 
 def test_service_selects_qwen_without_loading_sensevoice(service_modules, monkeypatch, tmp_path):

@@ -6,7 +6,7 @@ from flask import abort, redirect, request, send_from_directory, session, url_fo
 def _return_path(value):
     path = value.split("?", 1)[0].split("#", 1)[0]
     if (
-        path in ("/workbench/", "/workbench/samples")
+        path in ("/workbench/", "/workbench/samples", "/voice-notes")
         and not any(character in value for character in ("\\", "\r", "\n"))
     ):
         return value
@@ -29,6 +29,7 @@ def register_workbench_routes(app, is_logged_in):
         return page()
 
     @app.get("/workbench/")
+    @app.get("/voice-notes")
     @app.get("/workbench/<path:view>")
     def workbench_page(view=""):
         if view not in ("", "samples"):
