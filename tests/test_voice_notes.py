@@ -66,6 +66,25 @@ def test_notes_reject_stale_edits_and_audio_is_not_public(client):
     assert api.get("/api/voice-notes/recordings/" + "a" * 32 + "/audio").status_code == 401
 
 
+def test_one_note_keeps_multiple_recordings_independent(client):
+    api, _ = client
+    note = api.post("/api/voice-notes/notes", json={}).json
+    recordings = []
+    for data in (b"first recording", b"second recording"):
+        recording = api.post("/api/voice-notes/recordings", json={
+            "note_id": note["id"], "mime": "audio/webm",
+        }).json
+        url = f"/api/voice-notes/recordings/{recording['id']}"
+        assert api.put(f"{url}/chunks/0?duration_ms=1000", data=data).status_code == 200
+        assert api.post(f"{url}/finish", json={"count": 1}).status_code == 200
+        recordings.append(recording["id"])
+    note_url = f"/api/voice-notes/notes/{note['id']}"
+    assert {item["id"] for item in api.get(note_url).json["recordings"]} == set(recordings)
+    assert api.delete(f"/api/voice-notes/recordings/{recordings[0]}").status_code == 200
+    assert api.get(f"/api/voice-notes/recordings/{recordings[1]}/audio").data == b"second recording"
+    assert len(api.get(note_url).json["recordings"]) == 1
+
+
 def test_recovery_survives_new_app_and_deleting_audio_keeps_note_text(client):
     api, root = client
     note = api.post("/api/voice-notes/notes", json={}).json

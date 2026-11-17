@@ -10,7 +10,7 @@ const stateName: Record<string, string> = {
   idle: '未开始', queued: '排队中', loading: '模型准备中', transcribing: '正在转写',
   completed: '转写完成', failed: '转写失败', saved: '已保存', recording: '未封存', interrupted: '已中断',
 }
-const empty: RecorderStatus = { active: false, busy: false, elapsedMs: 0, savedMs: 0, pendingMs: 0, error: '', stopReason: '', wake: '', level: 0, lastSaved: '', recovering: false }
+const empty: RecorderStatus = { active: false, busy: false, preparing: false, elapsedMs: 0, savedMs: 0, pendingMs: 0, error: '', stopReason: '', wake: '', level: 0, lastSaved: '', recovering: false }
 
 export function VoiceNotesPage() {
   const [notes, setNotes] = useState<Note[]>([])
@@ -23,6 +23,7 @@ export function VoiceNotesPage() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
+  const [appending, setAppending] = useState(false)
   const [loading, setLoading] = useState(true)
   const [history, setHistory] = useState(false)
   const [tab, setTab] = useState('record')
@@ -138,16 +139,19 @@ export function VoiceNotesPage() {
     catch (err) { setError(String(err)) }
   }
   async function append() {
-    if (!note || !record) return
+    if (!note || !record || saving || appending) return
     if (dirty) { setError('请先保存当前笔记，再追加转写'); return }
-    const names = Object.fromEntries(speakerIds.map((id, index) => [id, speakers[id] || `讲话人 ${index + 1}`]))
-    const value = await api<Note>(`/recordings/${record.id}/append`, json('POST', { revision: note.revision, speakers: names }))
-    setNote(value); setMarkdown(value.markdown); setTitle(value.title); setMessage('最终转写已追加到笔记')
+    setAppending(true)
+    try {
+      const names = Object.fromEntries(speakerIds.map((id, index) => [id, speakers[id] || `讲话人 ${index + 1}`]))
+      const value = await api<Note>(`/recordings/${record.id}/append`, json('POST', { revision: note.revision, speakers: names }))
+      setNote(value); setMarkdown(value.markdown); setTitle(value.title); setMessage('最终转写已追加到笔记')
+    } finally { setAppending(false) }
   }
   const httpsUrl = status?.https_url ? new URL(status.https_url) : undefined
   if (httpsUrl && note) httpsUrl.searchParams.set('note', note.id)
   const secure = window.isSecureContext
-  const busy = capture.active || capture.busy || capture.recovering || loading
+  const busy = capture.active || capture.busy || capture.recovering || loading || saving || appending
   const transcript = record?.transcription
   const elapsed = transcript?.started_at ? duration(clock - Date.parse(transcript.started_at)) : ''
   const segments = transcript?.segments || []
@@ -168,10 +172,10 @@ export function VoiceNotesPage() {
         {(error || capture.error || capture.stopReason) && <div className="voice-alert danger" role="alert"><span>{error || [capture.stopReason, capture.error].filter(Boolean).join('；')}</span><a href={`/workbench/login?next=${encodeURIComponent(location.pathname + location.search)}`}>重新登录</a><button title="关闭提示" onClick={() => { setError(''); controller.current?.clearError() }}><X size={16} /></button></div>}
         {message && <p className="voice-message" role="status"><Check size={16} />{message}</p>}
         {!note ? <section className="voice-empty"><Mic size={32} /><h2>{loading ? '正在载入笔记' : '开始一篇语音笔记'}</h2><button disabled={loading} className="voice-primary" onClick={() => void create()}><Plus size={18} />新建笔记</button></section> : <>
-          <div className="voice-note-title"><FileText size={20} /><input aria-label="笔记标题" disabled={loading} value={title} maxLength={160} onChange={event => setTitle(event.target.value)} /><span className="voice-muted">{dirty ? '未保存' : '已保存'}</span></div>
+          <div className="voice-note-title"><FileText size={20} /><input aria-label="笔记标题" disabled={loading || appending} value={title} maxLength={160} onChange={event => setTitle(event.target.value)} /><span className="voice-muted">{dirty ? '未保存' : '已保存'}</span></div>
           <nav className="voice-tabs" aria-label="笔记视图">{[['record', '录音'], ['transcript', '转写结果'], ['note', '会议笔记']].map(([key, label]) => <button key={key} aria-selected={tab === key} onClick={() => setTab(key)}>{label}</button>)}</nav>
           <section className={`voice-recorder voice-mobile-${tab === 'record' ? 'show' : 'hide'}`} aria-label="录音">
-            <div className="voice-timer"><span className={capture.active ? 'voice-recording-label' : 'voice-muted'}>{capture.active ? '正在录音' : capture.busy ? '正在写入最后分段' : capture.recovering ? '正在恢复同步' : '准备就绪'}</span><strong>{duration(capture.active || capture.elapsedMs ? capture.elapsedMs : capture.savedMs)}</strong><span className="voice-muted">{capture.wake || '前台录音'}</span></div>
+            <div className="voice-timer"><span className={capture.active ? 'voice-recording-label' : 'voice-muted'}>{capture.preparing ? '正在准备麦克风' : capture.active ? '正在录音' : capture.busy ? '正在写入最后分段' : capture.recovering ? '正在恢复同步' : '准备就绪'}</span><strong>{duration(capture.active || capture.elapsedMs ? capture.elapsedMs : capture.savedMs)}</strong><span className="voice-muted">{capture.wake || '前台录音'}</span></div>
             <div className="voice-record-center"><div className="voice-level" aria-label={`麦克风电平 ${Math.round(capture.level * 100)}`}><span style={{ width: `${capture.level * 100}%` }} /></div><div className="voice-record-actions">{capture.active ? <button className="voice-stop" disabled={capture.busy} onClick={() => controller.current?.stop()}><Square size={18} fill="currentColor" />停止录音</button> : <button className="voice-primary" disabled={busy || !secure || local.length > 0} onClick={() => { setError(''); void controller.current?.start(note.id, liveEnabled ? (stream, id) => { void captionController.current?.start(stream, id) } : undefined) }}><Mic size={19} />开始录音</button>}<button title="重试同步" onClick={() => void controller.current?.sync()}><RefreshCw size={17} /></button></div><div className="voice-save-status" role="status"><Check size={15} />服务器已保存 {duration(capture.savedMs)}<span>待同步 {duration(capture.pendingMs)}</span></div><span className="voice-muted">{capture.lastSaved ? `最后确认 ${capture.lastSaved}` : '等待本次录音'}</span></div>
             <div className="voice-model"><span className="voice-muted">目标模型</span><strong>SenseVoiceSmall</strong><span>{status?.model.backend === 'sensevoice' ? '实际模型：SenseVoiceSmall' : status?.model.backend ? `实际模型：${status.model.backend}（不匹配）` : '尚未加载 / 等待任务'}</span><span className="voice-muted">转写队列 {status?.queue ?? 0}</span><label><input type="checkbox" checked={liveEnabled} disabled={busy} onChange={event => setLiveEnabled(event.target.checked)} />实时字幕</label></div>
           </section>
@@ -184,12 +188,12 @@ export function VoiceNotesPage() {
                 <div className="voice-audio-actions">{record.state === 'saved' ? <><audio controls preload="none" src={`${base}/recordings/${record.id}/audio`} /><a href={`${base}/recordings/${record.id}/audio`} title="下载原录音"><Download size={18} /></a></> : <button disabled={busy} onClick={() => { if (confirm('确认这条录音已不在其他页面继续录制？将封存服务器已收到的连续分段。')) void action(() => api(`/recordings/${record.id}/finish`, json('POST', { count: Object.keys(record.chunks).length }))) }}>封存已上传录音</button>}<button title="删除这条原录音和转写，不删除笔记文字" disabled={busy || ['queued', 'loading', 'transcribing'].includes(transcript?.state || '')} onClick={() => { if (confirm('删除这条原录音、分段和转写结果？笔记中的文字不会删除。')) void action(() => api(`/recordings/${record.id}`, { method: 'DELETE' })) }}><Trash2 size={17} /></button></div>
                 {['queued', 'loading', 'transcribing'].includes(transcript?.state || '') && <p role="status">{stateName[transcript!.state]} · 已等待 {elapsed}{status?.model.job?.processed_ms ? ` · 已处理 ${duration(status.model.job.processed_ms)}` : ''}</p>}
                 {transcript?.error && <p role="alert" className="voice-error">{transcript.error}</p>}
-                <div className="voice-transcript-actions"><button disabled={record.state !== 'saved' || ['queued', 'loading', 'transcribing'].includes(transcript?.state || '')} onClick={() => void action(() => api(`/recordings/${record.id}/transcribe`, { method: 'POST' }))}><Mic size={16} />{transcript?.state === 'failed' ? '重试转写' : '最终转写'}</button><button disabled={transcript?.state !== 'completed' || dirty} onClick={() => void action(append)}><Plus size={16} />追加到笔记</button></div>
+                <div className="voice-transcript-actions"><button disabled={record.state !== 'saved' || ['queued', 'loading', 'transcribing'].includes(transcript?.state || '')} onClick={() => void action(() => api(`/recordings/${record.id}/transcribe`, { method: 'POST' }))}><Mic size={16} />{transcript?.state === 'failed' ? '重试转写' : '最终转写'}</button><button disabled={transcript?.state !== 'completed' || dirty || saving || appending} onClick={() => void action(append)}><Plus size={16} />{appending ? '追加中' : '追加到笔记'}</button></div>
                 {speakerIds.length > 0 && <div className="voice-speakers">{speakerIds.map((id, index) => <label key={id}><span>{`讲话人 ${index + 1}`}</span><input aria-label={`${id} 名称`} value={speakers[id] ?? `讲话人 ${index + 1}`} maxLength={80} onChange={event => setSpeakers(current => ({ ...current, [id]: event.target.value }))} /></label>)}</div>}
                 <div className="voice-transcript">{segments.length ? segments.slice(0, visibleSegments).map((value, index) => <article key={index}><div><strong>{speakers[value.speaker] || `讲话人 ${speakerIds.indexOf(value.speaker) + 1}`}</strong><time>{duration(value.start_ms)}</time></div><p>{value.text}</p></article>) : <p className="voice-muted">{transcript?.state === 'completed' ? transcript.text || '没有检测到可识别语音' : '暂无最终转写结果'}</p>}{segments.length > visibleSegments && <button onClick={() => setVisibleSegments(value => value + 100)}>显示更多</button>}</div>
               </> : <p className="voice-muted voice-empty-copy">暂无录音</p>}
             </section>
-            <section className={`voice-editor voice-mobile-${tab === 'note' ? 'show' : 'hide'}`}><div className="voice-section-heading"><h2>会议笔记</h2><button disabled={!dirty || saving || loading} onClick={() => void save()} title="保存 Markdown 笔记"><Save size={17} />{saving ? '保存中' : '保存'}</button></div><textarea disabled={loading} aria-label="Markdown 笔记" spellCheck={false} value={markdown} onChange={event => setMarkdown(event.target.value)} /><div className="voice-editor-footer"><span>{dirty ? '有未保存修改' : 'Markdown 已保存'} · {markdown.length} 字符</span><button disabled={busy || loading || note.recordings.length > 0} title="仅删除笔记；需先删除关联录音" onClick={() => { if (confirm('永久删除这篇 Markdown 笔记？')) void action(async () => { await api(`/notes/${note.id}`, { method: 'DELETE' }); setNote(undefined); setTitle(''); setMarkdown(''); window.history.replaceState(null, '', '/voice-notes') }) }}><Trash2 size={16} /></button></div></section>
+            <section className={`voice-editor voice-mobile-${tab === 'note' ? 'show' : 'hide'}`}><div className="voice-section-heading"><h2>会议笔记</h2><button disabled={!dirty || saving || loading || appending} onClick={() => void save()} title="保存 Markdown 笔记"><Save size={17} />{saving ? '保存中' : '保存'}</button></div><textarea disabled={loading || appending} aria-label="Markdown 笔记" spellCheck={false} value={markdown} onChange={event => setMarkdown(event.target.value)} /><div className="voice-editor-footer"><span>{dirty ? '有未保存修改' : 'Markdown 已保存'} · {markdown.length} 字符</span><button disabled={busy || loading || note.recordings.length > 0} title="仅删除笔记；需先删除关联录音" onClick={() => { if (confirm('永久删除这篇 Markdown 笔记？')) void action(async () => { await api(`/notes/${note.id}`, { method: 'DELETE' }); setNote(undefined); setTitle(''); setMarkdown(''); window.history.replaceState(null, '', '/voice-notes') }) }}><Trash2 size={16} /></button></div></section>
           </div>
         </>}
       </main>

@@ -12,11 +12,14 @@ export class VoiceCaptions {
   private active = false
   private generation = 0
   private texts: string[] = []
+  private lastError = ''
+  private lastTextAt = ''
   constructor(private changed: (text: string, status: string) => void) {}
 
   async start(stream: MediaStream, id: string) {
     const generation = ++this.generation
     this.id = id; this.cursor = 0; this.offset = 0; this.texts = []; this.active = true; this.sending = false
+    this.lastError = ''; this.lastTextAt = ''
     try {
       this.changed('', '正在准备实时字幕')
       await api(`/recordings/${id}/captions`, { method: 'POST' })
@@ -40,7 +43,10 @@ export class VoiceCaptions {
         void api(`/recordings/${id}/captions?offset_ms=${offset}`, {
           method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: event.data,
         }).catch(err => {
-          if (this.active && generation === this.generation) this.changed(this.texts.join('\n'), String(err))
+          if (this.active && generation === this.generation) {
+            this.lastError = String(err)
+            this.changed(this.texts.join('\n'), this.lastError)
+          }
         }).finally(() => { if (generation === this.generation) this.sending = false })
       }
       this.changed('', '等待语音，临时字幕未定稿')
@@ -55,17 +61,20 @@ export class VoiceCaptions {
       const result = await api<CaptionResponse>(`/recordings/${this.id}/captions?after=${this.cursor}`)
       if (!this.active || generation !== this.generation) return
       this.cursor = result.next_cursor
-      let error = ''
       for (const caption of result.captions) {
-        if (caption.error) error = caption.error
-        else if (caption.text) this.texts.push(`${duration(caption.start_ms)}  ${caption.text}`)
+        if (caption.error) this.lastError = caption.error
+        else if (caption.text) {
+          this.texts.push(`${duration(caption.start_ms)}  ${caption.text}`)
+          this.lastTextAt = new Date().toLocaleTimeString()
+          this.lastError = ''
+        }
       }
       this.texts = this.texts.slice(-100)
-      this.changed(this.texts.join('\n'), error || `临时字幕 · 待处理 ${result.session.pending_chunks} · 更新 ${new Date().toLocaleTimeString()}`)
+      this.changed(this.texts.join('\n'), `${this.lastError || '临时字幕'} · 待处理 ${result.session.pending_chunks} · 最后文字 ${this.lastTextAt || '尚无'}`)
     } catch (error) { if (this.active && generation === this.generation) this.changed(this.texts.join('\n'), `字幕更新失败：${String(error)}`) }
   }
   stop(message = '实时字幕已停止，临时文字未定稿') {
-    if (this.active) this.changed(this.texts.join('\n'), message)
+    if (this.active) this.changed(this.texts.join('\n'), `${message}${this.lastError ? ` · ${this.lastError}` : ''}`)
     this.active = false
     this.generation++
     clearInterval(this.timer)

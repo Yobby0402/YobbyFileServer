@@ -2,11 +2,11 @@ import { api, json, type Recording } from './api'
 import { pending, type PendingRecording, type PendingChunk } from './pending'
 
 export type RecorderStatus = {
-  active: boolean; busy: boolean; elapsedMs: number; savedMs: number; pendingMs: number
+  active: boolean; busy: boolean; preparing: boolean; elapsedMs: number; savedMs: number; pendingMs: number
   error: string; stopReason: string; wake: string; level: number; lastSaved: string; recovering: boolean
 }
 const initial: RecorderStatus = {
-  active: false, busy: false, elapsedMs: 0, savedMs: 0, pendingMs: 0,
+  active: false, busy: false, preparing: false, elapsedMs: 0, savedMs: 0, pendingMs: 0,
   error: '', stopReason: '', wake: '', level: 0, lastSaved: '', recovering: false,
 }
 
@@ -35,14 +35,27 @@ export class VoiceRecorder {
   async recover(item: PendingRecording) {
     if (this.status.active || this.status.busy) return
     if (this.current && this.current.id !== item.id) throw new Error('请先完成当前录音的同步')
-    this.current = { ...item, stopped: true }
-    await pending.save(this.current)
-    this.update({ ...initial, recovering: true, pendingMs: item.pendingMs, error: '录音已中断；恢复同步不会重新打开麦克风' })
+    if (this.current) {
+      this.update({ recovering: true })
+      await this.sync()
+      return
+    }
+    this.update({ busy: true })
+    try {
+      const latest = (await pending.list()).find(value => value.id === item.id)
+      if (!latest) throw new Error('本机待同步录音已更新，请刷新列表')
+      this.current = { ...latest, stopped: true }
+      await pending.save(this.current)
+      this.update({ ...initial, recovering: true, pendingMs: latest.pendingMs, error: '录音已中断；恢复同步不会重新打开麦克风' })
+    } catch (error) {
+      this.update({ busy: false })
+      throw error
+    }
     await this.sync()
   }
   async start(noteId: string, captions?: (stream: MediaStream, recordingId: string) => void) {
     if (this.status.active || this.status.busy || this.current) return
-    this.update({ ...initial, busy: true })
+    this.update({ ...initial, busy: true, preparing: true })
     try {
       if (!isSecureContext || !navigator.mediaDevices?.getUserMedia) {
         throw new Error('麦克风需要受信任的 HTTPS 连接；请先切换 HTTPS 并检查证书')
@@ -108,7 +121,7 @@ export class VoiceRecorder {
           }
         })
       })
-      this.update({ active: true, busy: false })
+      this.update({ active: true, busy: false, preparing: false })
       await this.acquireWake()
       try {
         this.context = new AudioContext()
@@ -128,7 +141,7 @@ export class VoiceRecorder {
       }
       const message = error instanceof DOMException && error.name === 'NotAllowedError'
         ? '麦克风权限被拒绝，请在浏览器站点权限中允许麦克风后重试' : String(error)
-      this.update({ active: false, busy: false, error: message })
+      this.update({ active: false, busy: false, preparing: false, error: message })
     }
   }
   private tick() {
@@ -190,13 +203,15 @@ export class VoiceRecorder {
         const record = await api<Recording>(`/recordings/${chunk.recording}/chunks/${chunk.sequence}?duration_ms=${chunk.durationMs}`,
           { method: 'PUT', body: chunk.data, headers: { 'Content-Type': 'application/octet-stream' } })
         // Serialize acknowledgement with new local chunks to avoid losing their metadata.
-        this.writes = this.writes.then(async () => {
+        const acknowledged = this.writes.then(async () => {
           if (!this.current) return
-          this.current = { ...this.current, pendingMs: Math.max(0, this.current.pendingMs - chunk.durationMs) }
-          await pending.ack(this.current, chunk.sequence)
+          const next = { ...this.current, pendingMs: Math.max(0, this.current.pendingMs - chunk.durationMs) }
+          await pending.ack(next, chunk.sequence)
+          this.current = next
           this.update({ savedMs: record.duration_ms, pendingMs: this.current.pendingMs, lastSaved: new Date().toLocaleTimeString() })
         })
-        await this.writes
+        this.writes = acknowledged.catch(() => {})
+        await acknowledged
         this.offlineSince = 0
         if (this.status.error.startsWith('尚未同步：')) this.update({ error: '' })
       }
