@@ -349,10 +349,17 @@
         // 从服务器传递的数据
         let currentFilepath = {{ filepath|tojson|safe }} || null;
         let initialContent = {{ diagram_content|tojson|safe }} || '';
+        const libraryId = {{ library_id|tojson }};
+        const versions = new Map(currentFilepath ? [[currentFilepath, {{ diagram_version|tojson }}]] : []);
+        let saveQueue = Promise.resolve();
         let isModified = false;
         let drawioIframe = null;
         let drawioReady = false;
         let lastAutosaveXml = null;
+
+        function fromEditor(event) {
+            return event.source === drawioIframe?.contentWindow && event.origin === location.origin;
+        }
 
         function getDiagramXmlForAi() {
             if (lastAutosaveXml && lastAutosaveXml.length) return lastAutosaveXml;
@@ -396,6 +403,7 @@
             // 监听Draw.io的init事件
             let drawioInitialized = false;
             const initListener = function(e) {
+                if (!fromEditor(e)) return;
                 try {
                     let data = e.data;
                     
@@ -422,7 +430,7 @@
                                     xml: initialContent,
                                     autosave: 1
                                 });
-                                drawioIframe.contentWindow.postMessage(loadMsg, '*');
+                                drawioIframe.contentWindow.postMessage(loadMsg, location.origin);
                                 console.log('[DEBUG] 已发送load消息（响应init），内容长度:', initialContent.length);
                             } else {
                                 console.log('[DEBUG] 没有初始内容，创建新图表');
@@ -432,7 +440,7 @@
                                     xml: emptyDiagram,
                                     autosave: 1
                                 });
-                                drawioIframe.contentWindow.postMessage(loadMsg, '*');
+                                drawioIframe.contentWindow.postMessage(loadMsg, location.origin);
                                 console.log('[DEBUG] 已发送空白图表（响应init）');
                             }
                             
@@ -443,7 +451,7 @@
                                     defaultEdgeLength: 80
                                 }
                             });
-                            drawioIframe.contentWindow.postMessage(configMsg, '*');
+                            drawioIframe.contentWindow.postMessage(configMsg, location.origin);
                             console.log('[DEBUG] 已配置Draw.io（embed模式）');
                         } catch (e) {
                             console.error('[ERROR] 配置或加载Draw.io失败:', e);
@@ -487,7 +495,7 @@
                                     xml: initialContent,
                                     autosave: 1
                                 });
-                                drawioIframe.contentWindow.postMessage(loadMsg, '*');
+                                drawioIframe.contentWindow.postMessage(loadMsg, location.origin);
                                 console.log('[DEBUG] 已强制发送load消息，内容长度:', initialContent.length);
                             } else {
                                 console.log('[DEBUG] 没有初始内容，创建新图表');
@@ -497,7 +505,7 @@
                                     xml: emptyDiagram,
                                     autosave: 1
                                 });
-                                drawioIframe.contentWindow.postMessage(loadMsg, '*');
+                                drawioIframe.contentWindow.postMessage(loadMsg, location.origin);
                                 console.log('[DEBUG] 已强制发送空白图表');
                             }
                             
@@ -508,7 +516,7 @@
                                     defaultEdgeLength: 80
                                 }
                             });
-                            drawioIframe.contentWindow.postMessage(configMsg, '*');
+                            drawioIframe.contentWindow.postMessage(configMsg, location.origin);
                             console.log('[DEBUG] 已配置Draw.io（embed模式）');
                         } catch (e) {
                             console.error('[ERROR] 强制配置或加载Draw.io失败:', e);
@@ -540,6 +548,7 @@
             
             // 全局autosave监听器（捕获所有autosave事件）
             window.addEventListener('message', function(e) {
+                if (!fromEditor(e)) return;
                 try {
                     let data = e.data;
                     if (typeof data === 'string') {
@@ -582,60 +591,6 @@
             // 监听来自Draw.io的消息
             window.addEventListener('message', handleDrawioMessage);
             
-            // 额外添加一个调试监听器，捕获所有消息
-            window.addEventListener('message', function(e) {
-                try {
-                    let data = e.data;
-                    
-                    // 如果是JSON字符串，尝试解析
-                    let parsedData = data;
-                    if (typeof data === 'string') {
-                        try {
-                            parsedData = JSON.parse(data);
-                        } catch (parseErr) {
-                            // 不是JSON，保持原样
-                        }
-                    }
-                    
-                    // 详细记录所有消息
-                    console.log('[DEBUG] 收到原始消息:', {
-                        dataType: typeof data,
-                        isJSON: typeof data === 'string' && typeof parsedData === 'object',
-                        event: parsedData?.event,
-                        origin: e.origin,
-                        source: e.source === drawioIframe?.contentWindow ? 'Draw.io iframe' : 'other'
-                    });
-                    
-                    // 特别监听save相关的消息
-                    if (typeof parsedData === 'object' && parsedData !== null) {
-                        if (parsedData.event === 'save' || parsedData.event === 'saveAs' || parsedData.event === 'autosave') {
-                            console.log('[DEBUG] *** 检测到保存事件 ***', parsedData.event);
-                            
-                            // 如果是save或saveAs事件
-                            if (parsedData.event === 'save' || parsedData.event === 'saveAs') {
-                                // 阻止默认行为
-                                e.stopPropagation && e.stopPropagation();
-                                
-                                // 获取XML内容并保存到服务器
-                                if (parsedData.xml) {
-                                    console.log('[DEBUG] 保存事件包含XML，长度:', parsedData.xml.length);
-                                    if (currentFilepath) {
-                                        saveToServer(currentFilepath, parsedData.xml);
-                                    } else {
-                                        showFilenameModal(parsedData.xml);
-                                    }
-                                } else {
-                                    console.log('[DEBUG] 保存事件不包含XML，请求导出');
-                                    saveFile();
-                                }
-                            }
-                        }
-                    }
-                } catch (err) {
-                    console.error('[ERROR] 处理原始消息失败:', err);
-                }
-            });
-
             if (typeof DrawioAiPanel !== 'undefined') {
                 DrawioAiPanel.init({
                     getIframe: function () { return drawioIframe; },
@@ -656,7 +611,7 @@
             if (!file) return;
             
             const reader = new FileReader();
-            reader.onload = function(e) {
+            reader.onload = async function(e) {
                 const xml = e.target.result;
                 
                 // 确保文件名有.drawio扩展名
@@ -670,18 +625,14 @@
                 console.log('[DEBUG] 上传本地文件到:', uploadFilepath);
                 
                 // 保存到服务器
-                saveToServer(uploadFilepath, xml);
+                if (!await saveToServer(uploadFilepath, xml, true)) return;
                 
-                // 加载到编辑器（使用embed模式的load）
-                const loadMsg = JSON.stringify({
-                    action: 'load',
-                    xml: xml,
-                    autosave: 1
-                });
-                drawioIframe.contentWindow.postMessage(loadMsg, '*');
-                
-                currentFilepath = uploadFilepath;
-                showSaveStatus('saved', '文件已上传到服务器');
+                // Drain the old document's queued autosaves, then use a fresh editor/message source for the new file.
+                if (!await saveQueue) {
+                    showSaveStatus('error', '新图已创建；原图未保存，未切换编辑器');
+                    return;
+                }
+                location.assign('/drawio_main?' + new URLSearchParams({ filepath: uploadFilepath }));
             };
             
             reader.readAsText(file);
@@ -692,6 +643,7 @@
         
         // 处理来自Draw.io的消息
         function handleDrawioMessage(event) {
+            if (!fromEditor(event)) return;
             try {
                 let data = event.data;
                 
@@ -715,7 +667,7 @@
                     }
                     
                     // 拦截保存事件
-                    if (data.event === 'save') {
+                    if (data.event === 'save' || data.event === 'saveAs') {
                         console.log('[DEBUG] 拦截到Draw.io的保存事件');
                         event.preventDefault && event.preventDefault();
                         
@@ -763,6 +715,7 @@
                 // 设置autosave监听器
                 let saveReceived = false;
                 const handleAutosave = function(event) {
+                if (!fromEditor(event)) return;
                     try {
                         let data = event.data;
                         if (typeof data === 'string') {
@@ -834,7 +787,7 @@
                     if (!saveReceived) {
                         console.warn('[WARN] 未捕获到autosave事件');
                         window.removeEventListener('message', handleAutosave);
-                        showSaveStatus('saved', '已触发保存');
+                        showSaveStatus('error', '未收到图表内容，尚未保存');
                         
                         // 提示用户手动确认
                         setTimeout(() => {
@@ -854,60 +807,37 @@
         }
         
         // 保存到服务器
-        function saveToServer(filepath, content) {
-            showSaveStatus('saving');
-            
-            fetch('/drawio_save', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    filepath: filepath,
-                    content: content
-                })
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    showSaveStatus('saved');
-                    isModified = false;
-                    currentFilepath = filepath;
-                } else {
-                    showSaveStatus('error', data.error || '保存失败');
+        function saveToServer(filepath, content, createOnly = false) {
+            // Serialize autosave and Ctrl+S so our own writes never race one another.
+            saveQueue = saveQueue.then(async () => {
+                showSaveStatus('saving');
+                try {
+                    const response = await fetch('/drawio_save', {
+                        method: 'POST', headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ filepath, content, library: libraryId,
+                            version: createOnly ? 'new' : (versions.get(filepath) || 'new') })
+                    });
+                    const data = await response.json();
+                    if (!response.ok || !data.success) throw new Error(data.error || '保存失败');
+                    versions.set(filepath, data.version);
+                    if (filepath === currentFilepath) {
+                        isModified = false;
+                        showSaveStatus('saved');
+                    }
+                    return true;
+                } catch (error) {
+                    isModified = true;
+                    showSaveStatus('error', error.message);
+                    return false;
                 }
-            })
-            .catch(error => {
-                console.error('保存错误:', error);
-                showSaveStatus('error', '网络错误');
             });
+            return saveQueue;
         }
-        
-        // 自动保存（静默）
+
         function autoSaveToServer(content) {
-            if (!currentFilepath) return;
-            
-            fetch('/drawio_save', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    filepath: currentFilepath,
-                    content: content
-                })
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    console.log('自动保存成功');
-                }
-            })
-            .catch(error => {
-                console.error('自动保存失败:', error);
-            });
+            if (currentFilepath) saveToServer(currentFilepath, content);
         }
-        
+
         // 显示保存状态
         function showSaveStatus(status, message) {
             const statusEl = document.getElementById('save-status');
@@ -944,7 +874,7 @@
         }
         
         // 使用文件名保存
-        function saveWithFilename() {
+        async function saveWithFilename() {
             let filename = document.getElementById('filename-input').value.trim();
             
             if (!filename) {
@@ -961,11 +891,13 @@
             const filepath = currentDir ? currentDir + filename : filename;
             console.log('[DEBUG] 保存新文件到:', filepath);
             
-            // 更新currentFilepath以便后续保存
-            currentFilepath = filepath;
-            
-            saveToServer(filepath, window.pendingXml);
+            const content = window.pendingXml;
             closeFilenameModal();
+            if (await saveToServer(filepath, content, true)) {
+                currentFilepath = filepath;  // Only an explicit first save may name the active document.
+                isModified = false;
+                showSaveStatus('saved');
+            }
         }
         
         // 下载文件
@@ -975,6 +907,7 @@
             let downloadReceived = false;
             
             const handleDownload = function(event) {
+                if (!fromEditor(event)) return;
                 try {
                     let data = event.data;
                     
@@ -1016,7 +949,7 @@
                 action: 'export',
                 format: 'xml'
             });
-            drawioIframe.contentWindow.postMessage(exportMsg, '*');
+            drawioIframe.contentWindow.postMessage(exportMsg, location.origin);
             
             setTimeout(() => {
                 if (!downloadReceived) {

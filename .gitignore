@@ -101,3 +101,4 @@ llama_cpp_python-*.tar.gz
 
 # SolidCraft generated runtime; rebuild with scripts/build_solidcraft.py.
 /static/solidcraft/
+/engines/solidcraft-0.43.0/

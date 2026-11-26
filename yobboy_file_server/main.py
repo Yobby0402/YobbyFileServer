@@ -3170,7 +3170,7 @@ class SettingsDialog(QDialog):
         layout.addWidget(title_label)
 
         # 说明文字
-        info_label = QLabel("提示：修改设置将停止正在运行的服务器")
+        info_label = QLabel("外部 AI 接入设置立即生效；修改其他服务器设置需要停服。")
         info_label.setStyleSheet("""
             font-size: 9pt;
             color: #e74c3c;
@@ -3218,6 +3218,14 @@ class SettingsDialog(QDialog):
 
         basic_layout.addLayout(basic_form_layout)
         advanced_layout.addLayout(advanced_form_layout)
+        self.external_panel = None
+        if parent := self.parent():
+            if hasattr(parent, 'external_access'):
+                from .external_mcp.desktop import AccessPanel
+                hosts = ['127.0.0.1', *get_local_ips(verbose=False)]
+                urls = [f'{parent.server_scheme}://{host}:{self.current_port}/mcp' for host in dict.fromkeys(hosts)]
+                self.external_panel = AccessPanel(parent.external_access, self.current_root, urls)
+                advanced_layout.addWidget(self.external_panel)
         ai_layout.addLayout(ai_form_layout)
         speech_layout.addLayout(speech_form_layout)
 
@@ -3890,6 +3898,14 @@ class SettingsDialog(QDialog):
         main_layout.addLayout(button_layout)
 
         self.setLayout(main_layout)
+        if self.external_panel is not None:
+            self._initial_server_inputs = self._server_inputs()
+
+    def _server_inputs(self):
+        # Compare the actual controls, not accept()'s normalized legacy configuration payload.
+        return tuple(value(widget) for kind, value in ((QLineEdit, QLineEdit.text), (QCheckBox, QCheckBox.isChecked),
+                                                       (QComboBox, QComboBox.currentIndex))
+                     for widget in self.findChildren(kind) if not self.external_panel.isAncestorOf(widget))
 
     def refresh_speech_status(self):
         enabled = self.speech_enabled_checkbox.isChecked()
@@ -4138,6 +4154,9 @@ class SettingsDialog(QDialog):
 
     def accept(self):
         """确认保存"""
+        if self.external_panel is not None and self._server_inputs() == self._initial_server_inputs:
+            super().accept()  # Live MCP controls are already applied; don't normalize or save unrelated settings.
+            return
         if self.speech_enabled_checkbox.isChecked() and not self.speech_model_folder.validate_folder():
             return
         # 验证输入
@@ -4531,6 +4550,10 @@ class MainWindow(QMainWindow):
         self.log_timer.timeout.connect(self.flush_log_queue)
         self.log_timer.start(100)
 
+        from .external_mcp.access import installed_access
+        from .external_mcp.desktop import ApprovalWatcher
+        self.external_access = installed_access(get_config_path())
+        self.external_approvals = ApprovalWatcher(self.external_access, self)
         self.is_server_running = False
         self.server_port = 5000  # 默认端口，将从配置中读取
         self.server_scheme = 'http'
@@ -5657,24 +5680,6 @@ class MainWindow(QMainWindow):
 
     def open_settings(self):
         """打开设置对话框"""
-        # 如果服务器正在运行，先停止
-        if self.is_server_running:
-            reply = QMessageBox.question(
-                self, '停止服务器',
-                '修改设置需要停止服务器。是否继续？',
-                QMessageBox.Yes | QMessageBox.No,
-                QMessageBox.No
-            )
-
-            if reply == QMessageBox.Yes:
-                self.stop_server()
-
-                if not self.wait_for_server_state(expected_running=False, timeout_ms=5000):
-                    QMessageBox.warning(self, "错误", "服务器停止失败，无法打开设置")
-                    return
-            else:
-                return
-
         # 获取当前配置（轻量读取，避免初始化 Flask/SocketIO）
         settings = read_runtime_settings()
         current_root = settings.get('ROOT_DIR', os.path.expanduser('~'))
@@ -5722,7 +5727,27 @@ class MainWindow(QMainWindow):
             speech_settings=current_speech,
             speech_status_path=speech_status_path,
         )
+        original_settings = dialog.get_settings()
         if dialog.exec_() == QDialog.Accepted:
+            if dialog.get_settings() == original_settings:
+                return
+            # 如果服务器正在运行，先停止
+            if self.is_server_running:
+                reply = QMessageBox.question(
+                    self, '停止服务器',
+                    '修改设置需要停止服务器。是否继续？',
+                    QMessageBox.Yes | QMessageBox.No,
+                    QMessageBox.No
+                )
+
+                if reply == QMessageBox.Yes:
+                    self.stop_server()
+
+                    if not self.wait_for_server_state(expected_running=False, timeout_ms=5000):
+                        QMessageBox.warning(self, "错误", "服务器停止失败，未能应用设置")
+                        return
+                else:
+                    return
             (
                 new_root,
                 new_data_dir,
@@ -5771,6 +5796,8 @@ class MainWindow(QMainWindow):
                 save_payload.update(new_local_ai)
                 save_payload.update(new_speech)
                 save_runtime_settings(save_payload, config_file=config_file)
+                if new_root != current_root and self.external_access.exists:
+                    self.external_access.configure(new_root, None, False)
 
                 close_behavior_text = "最小化到托盘" if new_close_to_tray else "直接退出程序"
                 git_enabled_text = "已启用" if new_git_enabled else "已禁用"

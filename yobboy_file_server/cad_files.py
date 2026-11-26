@@ -1,8 +1,10 @@
 """Bounded, versioned access to CAD files in the configured file library."""
+from contextlib import nullcontext
 import hashlib
 import os
 from pathlib import Path
 import tempfile
+from .design_locks import file_commit_lock
 
 MAX_FILE_BYTES = 64 * 1024 * 1024
 OPEN_EXTENSIONS = {'.sc', '.step', '.stp'}
@@ -26,7 +28,7 @@ def library(config):
     return root, identity
 
 
-def resolve(root, relative, *, directory=False):
+def resolve(root, relative, *, directory=False, extensions=OPEN_EXTENSIONS, allow_missing_parent=False):
     if not isinstance(relative, str) or (not relative and not directory):
         raise CadFileError('请选择文件路径')
     parts = relative.split('/') if relative else []
@@ -43,25 +45,32 @@ def resolve(root, relative, *, directory=False):
     if directory:
         if not path.is_dir():
             raise CadFileError('目录不存在', 404)
-    elif path.suffix.lower() not in OPEN_EXTENSIONS:
-        raise CadFileError('仅支持 .sc、.step 和 .stp 文件')
-    elif not path.parent.is_dir():
+    elif path.suffix.lower() not in extensions:
+        raise CadFileError('不支持此文件类型')
+    elif not allow_missing_parent and not path.parent.is_dir():
         raise CadFileError('保存目录不存在', 404)
     elif path.exists() and not path.is_file():
         raise CadFileError('路径不是普通文件')
     return path
 
 
-def read(path):
+def read(path, *, verify_open=None, max_bytes=MAX_FILE_BYTES):
+    with file_commit_lock(path.parent):  # On Windows an open reader could otherwise prevent atomic replacement.
+        return _snapshot(path, verify_open, max_bytes)
+
+
+def _snapshot(path, verify_open, max_bytes):
     try:
         with path.open('rb') as source:
+            if verify_open:
+                verify_open(source)
             stat = os.fstat(source.fileno())
-            if stat.st_size > MAX_FILE_BYTES:
+            if max_bytes is not None and stat.st_size > max_bytes:
                 raise CadFileError('文件超过 64 MiB 限制', 413)
-            data = source.read(MAX_FILE_BYTES + 1)
+            data = source.read(-1 if max_bytes is None else max_bytes + 1)
     except FileNotFoundError:
         raise CadFileError('文件已移动或删除', 404) from None
-    if len(data) > MAX_FILE_BYTES:
+    if max_bytes is not None and len(data) > max_bytes:
         raise CadFileError('文件超过 64 MiB 限制', 413)
     stamp = f'{stat.st_dev}:{stat.st_ino}:{stat.st_mtime_ns}:'.encode()
     return data, hashlib.sha256(stamp + data).hexdigest()
@@ -70,31 +79,38 @@ def read(path):
 def save(path, data, expected):
     if path.suffix.lower() != '.sc':
         raise CadFileError('请另存为 .sc 设计，保留来源文件')
+    return save_versioned(path, data, expected)
+
+
+def save_versioned(path, data, expected, *, commit_guard=nullcontext, verify_open=None, max_bytes=MAX_FILE_BYTES):
     if not data:
         raise CadFileError('设计内容为空')
-    if len(data) > MAX_FILE_BYTES:
+    if max_bytes is not None and len(data) > max_bytes:
         raise CadFileError('文件超过 64 MiB 限制', 413)
-    exists = path.exists()
-    actual = read(path)[1] if exists else 'new'
-    if not expected or expected != actual:
-        raise CadFileError('文件已修改、移动或删除，请另存为', 409)
     fd, temporary = tempfile.mkstemp(dir=path.parent, prefix='.cad-')
     try:
         with os.fdopen(fd, 'wb') as output:
             output.write(data)
             output.flush()
             os.fsync(output.fileno())
-        current = read(path)[1] if path.exists() else 'new'
-        if current != actual:
-            raise CadFileError('文件在保存期间发生变化，请另存为', 409)
-        if exists:
-            os.replace(temporary, path)
-        else:
-            try:
-                os.link(temporary, path)
-            except FileExistsError:
-                raise CadFileError('同名文件已存在，请另存为', 409) from None
-        return read(path)[1], not exists
+        with file_commit_lock(path.parent):
+            exists = path.exists()
+            current = _snapshot(path, verify_open, max_bytes)[1] if exists else 'new'
+            if expected != current:
+                raise CadFileError('文件已修改、移动或删除，请另存为', 409)
+            with commit_guard():
+                if exists:
+                    os.replace(temporary, path)
+                else:
+                    try:
+                        if os.name == 'nt':
+                            os.rename(temporary, path)  # On Windows rename never replaces an existing destination.
+                        else:
+                            os.link(temporary, path)
+                            os.unlink(temporary)
+                    except FileExistsError:
+                        raise CadFileError('同名文件已存在，请另存为', 409) from None
+            return _snapshot(path, verify_open, max_bytes)[1], not exists
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)

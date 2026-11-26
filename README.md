@@ -83,6 +83,8 @@ Yobboy 文件服务器是一个集成了文件浏览、Markdown 预览、Draw.io
 
 ### 🌟 R1.4-dev 版本功能更新 (2026-04-08)
 
+**外部 AI 操作 Draw.io / 在线 CAD**：在桌面「设置 → 高级 → 外部 AI 接入」选择授权目录并启用；外部客户端通过同端口 `/mcp` 申请本机批准，所有网页关闭后仍能编辑原生文件。[配置 Codex、准备 Windows CAD 引擎及撤销授权](docs/EXTERNAL_DESIGN_MCP.md)。
+
 **🤖 本地 AI + MCP 工具调用**
 - **本地 AI 面板**：新增本地 AI 对话面板，支持通用/知识库/待办/ERP 等模式，支持流式输出与手动停止生成
 - **MCP 桥接接入**：后端通过 `yobboy_file_server/local_mcp_bridge.py` 调用 `mcp_server.py`（兼容入口，真实实现位于 `yobboy_file_server/mcp_server.py`）（JSON-RPC over stdio），本地 AI 优先使用 MCP 工具完成待办与知识库操作

@@ -22,6 +22,7 @@ T = TypeVar('T')
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 from scripts.build_workbench import build_workbench
+from scripts.prepare_solidcraft_cli import copy_to_dist as copy_native_cad
 from scripts.check_workbench_assets import check_workbench_assets
 
 DIST_DIR = Path('dist')
@@ -226,6 +227,10 @@ def copy_resources():
         return False
     
     # 需要复制的文件夹
+    if copy_native_cad(PROJECT_ROOT, dist_path):
+        log('[OK] 已复制固定版本的无头 CAD 引擎和许可说明')
+    else:
+        log('[WARN] 未准备无头 CAD 引擎；外部 CAD 需要单独配置，网页 CAD 不受影响')
     folders_to_copy = ['static', 'templates', 'speech_service']
     optional_folders_to_copy = ['AI/skills']
     
@@ -276,6 +281,10 @@ def copy_resources():
         else:
             log(f'[INFO] 可选文件夹不存在，已跳过: {folder_name}')
     
+    guide = Path('docs/EXTERNAL_DESIGN_MCP.md')
+    (dist_path / guide.parent).mkdir(parents=True, exist_ok=True)
+    shutil.copy2(guide, dist_path / guide)
+
     # 复制文件
     for file_path in progress_iter(files_to_copy, desc='复制资源文件', unit='file'):
         dst_file = dist_path / file_path.name
@@ -314,6 +323,8 @@ def verify_dist_resources(include_external_mcp_exe=False):
     log('\n正在校验打包产物...')
     required_paths = [
         Path('dist/YobboyFileServer.exe'),
+        Path('dist/docs/EXTERNAL_DESIGN_MCP.md'),
+        Path('dist/templates/external_mcp_approval.html'),
         Path('dist/static/js/serial_tool.js'),
         Path('dist/static/js/serial_tool_shared.js'),
         Path('dist/static/js/socket.io.min.js'),

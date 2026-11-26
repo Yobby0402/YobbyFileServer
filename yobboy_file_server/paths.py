@@ -5,6 +5,8 @@ import os
 import sys
 from typing import Optional
 
+SOLIDCRAFT_NATIVE_DIR = 'engines/solidcraft-0.43.0'
+
 
 def project_base_dir() -> str:
     if getattr(sys, "frozen", False):

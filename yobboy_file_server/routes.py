@@ -1083,7 +1083,7 @@ def _excel_apply_auto_dimensions(ws, min_width=8, max_width=60, header_row=1, wi
 
 def init_app(app):
     """初始化路由"""
-    global current_app
+    # Bind legacy route closures to this library; module-level helpers keep Flask's request-local proxy.
     current_app = app
 
     @app.errorhandler(RequestEntityTooLarge)
@@ -1123,6 +1123,11 @@ def init_app(app):
 
     from .cad_routes import register_cad_routes
     register_cad_routes(app, is_logged_in)
+
+    from .drawio_files_web import register_drawio_files
+    from .external_mcp import register_external_mcp
+    register_drawio_files(app, is_logged_in, DRAWIO_EXTENSIONS)
+    register_external_mcp(app)
 
     def _todo_kb_root_dir() -> str:
         return str(app.config.get('ROOT_DIR') or project_base_dir())
@@ -5430,42 +5435,6 @@ def init_app(app):
         )
     
     # Draw.io主编辑器页面（带保存功能）
-    @app.route('/drawio_main')
-    def drawio_main():
-        """Draw.io主编辑器页面，支持保存和上传"""
-        if not is_logged_in():
-            return redirect(url_for('login'))
-        
-        # 获取文件路径参数（如果从文件浏览器打开）
-        filepath = request.args.get('filepath', '')
-        diagram_content = ''
-        
-        _routes_logger.debug("drawio_main filepath=%r", filepath)
-        
-        if filepath:
-            # 从服务器加载文件
-            root_dir = current_app.config.get('ROOT_DIR')
-            _routes_logger.debug("drawio_main ROOT_DIR=%r", root_dir)
-            
-            # 处理路径
-            full_path = os.path.join(root_dir, filepath.lstrip('/'))
-            _routes_logger.debug("drawio_main full_path=%r", full_path)
-            
-            try:
-                full_path = os.path.normpath(full_path)
-                _routes_logger.debug("drawio_main normpath=%r exists=%s", full_path, os.path.exists(full_path))
-                
-                if full_path.startswith(os.path.normpath(root_dir)) and os.path.exists(full_path):
-                    with open(full_path, 'r', encoding='utf-8') as f:
-                        diagram_content = f.read()
-                    _routes_logger.debug("drawio_main read ok len=%s preview100=%r has_mxfile=%s", len(diagram_content), (diagram_content[:100] if diagram_content else ''), '<mxfile' in diagram_content)
-                else:
-                    _routes_logger.debug("drawio_main path invalid or missing")
-            except Exception as e:
-                _routes_logger.error("drawio_main load failed: %s", e, exc_info=True)
-        
-        return render_template('drawio_main.html', filepath=filepath, diagram_content=diagram_content)
-    
     # 主draw.io路由 - 与原始实现兼容
     @app.route('/drawio')
     def drawio():
@@ -5586,51 +5555,6 @@ def init_app(app):
                 diagram_content = ''
         
         return render_template('drawio_edit.html', filepath=filepath, diagram_content=diagram_content)
-    
-    @app.route('/drawio_save', methods=['POST'])
-    def drawio_save():
-        """保存draw.io文件"""
-        if not is_logged_in():
-            return jsonify({'error': '请先登录'}), 401
-        
-        data = request.get_json()
-        filepath = data.get('filepath')
-        content = data.get('content')
-        
-        if not filepath or content is None:
-            return jsonify({'error': '文件路径或内容不能为空'}), 400
-        
-        root_dir = current_app.config.get('ROOT_DIR')
-        if not root_dir:
-            root_dir = os.getcwd()
-        
-        # 安全检查
-        try:
-            full_path = os.path.join(root_dir, filepath)
-            full_path = os.path.normpath(full_path)
-            if not full_path.startswith(os.path.normpath(root_dir)):
-                return jsonify({'error': '访问被拒绝'}), 403
-        except Exception:
-            return jsonify({'error': '路径解析错误'}), 400
-        
-        # 确保目录存在，如果不存在则创建
-        directory = os.path.dirname(full_path)
-        if not os.path.exists(directory):
-            try:
-                os.makedirs(directory, exist_ok=True)
-                _routes_logger.info("创建目录: %s", directory)
-            except Exception as e:
-                _routes_logger.error("创建目录失败: %s", e)
-                return jsonify({'error': f'创建目录失败: {e}'}), 400
-        
-        # 保存文件
-        try:
-            with open(full_path, 'w', encoding='utf-8') as f:
-                f.write(content)
-            return jsonify({'success': True, 'message': '文件保存成功'})
-        except Exception as e:
-            return jsonify({'error': f'保存文件失败: {e}'}), 500
-    
     
     @app.route('/drawio_embed')
     def drawio_embed():
