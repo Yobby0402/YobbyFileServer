@@ -1,0 +1,88 @@
+name: yfs-production
+services:
+  yfs:
+    build:
+      context: .
+      dockerfile: Dockerfile.production
+      args:
+        YFS_VERSION: ${YFS_VERSION:?set a release identifier or Git commit}
+    image: yobboy-file-server:${YFS_VERSION}
+    restart: unless-stopped
+    environment:
+      YFS_SECRET_KEY: ${YFS_SECRET_KEY:?set a persistent random secret}
+      YFS_VOICE_NOTES_SERVICE_URL: http://speech-service:8899/transcribe-long
+      YFS_CRAFT_INTERNAL_URL: http://craft:8080
+      YFS_CRAFT_PUBLIC_URL: https://${YFS_CRAFT_HOST:-craft.localhost}:${YFS_TLS_PORT:-8443}
+    volumes:
+      - type: bind
+        source: ${YFS_PROD_CONFIG:?set the production INI path}
+        target: /app/config.ini
+        read_only: true
+        bind:
+          create_host_path: false
+      - ${YFS_PROD_DATA:?set the isolated data directory}:/app/data
+      - ${YFS_PROD_LOGS:?set the isolated logs directory}:/app/logs
+      - ${YFS_PROD_FILES:?set the isolated file-library directory}:/workspace
+      - ${YFS_PROD_CAD:-./static/solidcraft}:/app/static/solidcraft:ro
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:5001/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  gateway:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    environment:
+      YFS_HOST: ${YFS_HOST:-yfs.localhost}
+      YFS_CRAFT_HOST: ${YFS_CRAFT_HOST:-craft.localhost}
+    ports:
+      - "${YFS_BIND_IP:-127.0.0.1}:${YFS_TLS_PORT:-8443}:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - gateway-data:/data
+      - gateway-config:/config
+
+  craft:
+    profiles: [craft]
+    build:
+      context: ./docker
+      dockerfile: Dockerfile.craft
+    image: yfs-craft-launcher:0.6.1
+    restart: unless-stopped
+    command: [serve]
+    environment:
+      CRAFT_HOST_DATA_DIR: /srv/data
+      CRAFT_HOST_STATE_DIR: /srv/state
+      CRAFT_HOST_CACHE_DIR: /srv/cache
+      CRAFT_HOST_WORK_DIR: /srv/work
+    volumes:
+      - ./docker/craft.toml:/config/config.toml:ro
+      - craft-data:/srv/data
+      - craft-state:/srv/state
+      - craft-cache:/srv/cache
+      - craft-work:/srv/work
+
+  speech-service:
+    profiles: [speech]
+    build: ./speech_service
+    restart: unless-stopped
+    gpus: all
+    environment:
+      TODO_SPEECH_MODEL_CACHE: /models
+      TODO_SPEECH_DEVICE: cuda:0
+      TODO_SPEECH_LONG_AUDIO: "1"
+      TODO_SPEECH_STATUS_FILE: /data/todos/speech_service_status.json
+      MODELSCOPE_OFFLINE: '1'
+      HF_HUB_OFFLINE: '1'
+    volumes:
+      - ${YFS_PROD_MODELS:-./docker/models}:/models:ro
+      - ${YFS_PROD_DATA}:/data
+
+volumes:
+  gateway-data:
+  gateway-config:
+  craft-data:
+  craft-state:
+  craft-cache:
+  craft-work:

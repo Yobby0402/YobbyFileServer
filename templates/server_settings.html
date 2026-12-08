@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>服务器设置</title>
+<main>
+  <h1>服务器设置</h1>
+  <p><a href="/">返回应用选择</a></p>
+  {% if csrf %}
+    <p>服务运行中 · {{ config.get('YFS_VERSION', '未标记版本') }}</p>
+    {% if request.args.get('saved') == '1' %}<p role="status">设置已保存并生效。</p>{% endif %}
+    <form method="post">
+      <input type="hidden" name="action" value="save">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <p><label>上传限制（MiB，0 为不限） <input type="number" name="upload" min="0" required value="{{ config.get('MAX_UPLOAD_SIZE_MB', 0) }}"></label></p>
+      <p><label><input type="checkbox" name="games" {% if config.get('GAMES_ENABLED', true) %}checked{% endif %}> 启用游戏</label></p>
+      <p><label><input type="checkbox" name="cad" {% if config.get('CAD_ENABLED', true) %}checked{% endif %}> 启用 SolidCraft</label></p>
+      <p>停用前请通知正在游戏或编辑的使用者。停用会拒绝新请求，不会删除已保存的数据。</p>
+      <button>保存</button>
+    </form>
+    <h2>最近日志</h2>
+    <pre style="white-space:pre-wrap;overflow-wrap:anywhere">{{ logs or '暂无日志' }}</pre>
+  {% else %}
+    <form method="post">
+      <input type="hidden" name="action" value="unlock">
+      <label>管理员密码 <input type="password" name="admin_password" required autocomplete="current-password"></label>
+      <button>解锁</button>
+    </form>
+  {% endif %}
+</main>
+</html>

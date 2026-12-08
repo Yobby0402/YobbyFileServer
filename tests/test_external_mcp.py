@@ -558,13 +558,13 @@ def test_pause_preserves_an_approved_login_until_its_original_expiry(site, alrea
 @pytest.mark.parametrize('change_web_port', [False, True])
 def test_desktop_save_requests_server_stop_only_if_ordinary_settings_change(site, monkeypatch, change_web_port):
     from PyQt5.QtWidgets import QApplication, QFileDialog, QMessageBox, QWidget
-    from yobboy_file_server import main
+    from yobboy_file_server import desktop
     from yobboy_file_server.external_mcp.desktop import AccessPanel
     client, operator, root = site
     qt = QApplication.instance() or QApplication([])
     window = QWidget()
     window.external_access, window.server_scheme, window.is_server_running = operator, 'http', True
-    monkeypatch.setattr(main, 'read_runtime_settings', lambda: dict(ROOT_DIR=str(root), DATA_DIR=str(root),
+    monkeypatch.setattr(desktop, 'read_runtime_settings', lambda: dict(ROOT_DIR=str(root), DATA_DIR=str(root),
                         LOG_DIR=str(root), PASSWORD='123456', ADMIN_PASSWORD='admin', TODO_SPEECH_ENABLED=False))
     monkeypatch.setattr(QFileDialog, 'getExistingDirectory', lambda *_: str(root/'designs'))
     questions = []
@@ -577,8 +577,8 @@ def test_desktop_save_requests_server_stop_only_if_ordinary_settings_change(site
         dialog.accept()
         assert dialog.result() == dialog.Accepted
         return dialog.result()
-    monkeypatch.setattr(main.SettingsDialog, 'exec_', operate)
-    main.MainWindow.open_settings(window)
+    monkeypatch.setattr(desktop.SettingsDialog, 'exec_', operate)
+    desktop.MainWindow.open_settings(window)
     assert client.post('/mcp', json={}).status_code == 401
     assert questions == (['停止服务器'] if change_web_port else [])
     window.close()

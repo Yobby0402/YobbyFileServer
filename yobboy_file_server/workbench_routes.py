@@ -41,4 +41,5 @@ def register_workbench_routes(app, is_logged_in):
     @app.post("/workbench/logout")
     def workbench_logout():
         session.pop("logged_in", None)
+        session.pop("server_settings_csrf", None)
         return redirect(url_for("workbench_login"))

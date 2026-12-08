@@ -114,14 +114,15 @@
                     <span class="tool-card-arrow" aria-hidden="true"><i class="fas fa-arrow-up-right-from-square"></i></span>
                 </a>
 
-                <a class="tool-card" href="/cad/">
-                    <span class="tool-card-icon" aria-hidden="true"><i class="fas fa-cube"></i></span>
-                    <span class="tool-card-body">
-                        <span class="tool-card-title">在线 CAD</span>
-                        <span class="tool-card-description">参数化建模，将设计保存到文件库。</span>
-                    </span>
-                    <span class="tool-card-arrow" aria-hidden="true"><i class="fas fa-arrow-up-right-from-square"></i></span>
-                </a>
+                {% for title, href, enabled in [
+                    ('在线 CAD', '/cad/', config.get('CAD_ENABLED', true) and (cad_ready or not config.get('YFS_PRODUCTION'))),
+                    ('游戏', '/games', config.get('GAMES_ENABLED', true))
+                ] %}
+                {% if enabled %}<a class="tool-card" href="{{ href }}">{% else %}<div class="tool-card" aria-disabled="true">{% endif %}
+                    <span class="tool-card-title">{{ title }}{% if not enabled %} · 暂不可用{% endif %}</span>
+                {% if enabled %}</a>{% else %}</div>{% endif %}
+                {% endfor %}
+                {% if config.get('YFS_PRODUCTION') %}<a class="tool-card" href="{{ url_for('server_settings') }}">服务器设置</a>{% endif %}
 
                 <a class="tool-card" href="/drawio_main">
                     <span class="tool-card-icon" aria-hidden="true"><i class="fas fa-project-diagram"></i></span>
@@ -141,6 +142,20 @@
                     <span class="tool-card-arrow" aria-hidden="true"><i class="fas fa-arrow-up-right-from-square"></i></span>
                 </a>
             </section>
+            {% if config.get('YFS_PRODUCTION') %}
+            <section aria-labelledby="craft-tools">
+                <h2 id="craft-tools">Craft 在线工具</h2>
+                <div class="tool-grid">
+                {% for id, title in craft_apps.items() %}
+                    <a class="tool-card" data-craft="{{ id }}" aria-disabled="true">
+                        <span class="tool-card-title">{{ title }}</span>
+                        <span class="tool-card-description">暂不可用</span>
+                    </a>
+                {% endfor %}
+                </div>
+            </section>
+            <script defer src="{{ url_for('static', filename='js/craft_choice.js') }}"></script>
+            {% endif %}
         </main>
 
         <footer class="choice-footer">

@@ -1,0 +1,5 @@
+FROM python:3.13-slim AS directories
+RUN mkdir -p /srv/data /srv/state /srv/cache /srv/work && touch /srv/data/.keep /srv/state/.keep /srv/cache/.keep /srv/work/.keep
+FROM ghcr.io/aureliob/artcraft-web-launcher:0.6.1
+COPY --from=directories --chown=65532:65532 /srv/ /srv/
+WORKDIR /srv/work

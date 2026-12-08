@@ -1,0 +1,19 @@
+FROM python:3.13-slim
+WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git libegl1 libgl1 libglib2.0-0 libxkbcommon0 \
+    && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt ./
+RUN iconv -f GBK -t UTF-8 requirements.txt | sed '/^PyQt5/d' > requirements.web.txt \
+    && pip install --no-cache-dir -r requirements.web.txt gunicorn==23.0.0
+RUN groupadd --gid 10001 yfs && useradd --uid 10001 --gid yfs --create-home yfs
+COPY main.py ./
+COPY yobboy_file_server ./yobboy_file_server
+COPY templates ./templates
+COPY static ./static
+COPY AI/skills ./AI/skills
+RUN mkdir -p AI/models && chown yfs:yfs AI/models
+ARG YFS_VERSION
+ENV YFS_VERSION=$YFS_VERSION YFS_PRODUCTION=1 PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+USER yfs
+CMD ["gunicorn", "--bind=0.0.0.0:5001", "--workers=1", "--threads=16", "--timeout=120", "yobboy_file_server.wsgi:app"]

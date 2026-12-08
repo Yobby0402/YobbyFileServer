@@ -1,0 +1,15 @@
+*
+!requirements.txt
+!main.py
+!yobboy_file_server/
+!yobboy_file_server/**
+!templates/
+!templates/**
+!static/
+!static/**
+!AI/
+!AI/skills/
+!AI/skills/**
+**/__pycache__/
+**/*.pyc
+static/solidcraft/

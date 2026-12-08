@@ -1,0 +1,81 @@
+# Keep this aligned with the version-pinned Launcher app directory.
+[auth]
+methods = ["local"]
+apps = "signed-in"
+
+[admin]
+enabled = true
+
+[discovery]
+feed_url = ""
+metadata_url = ""
+
+[apps.photocraft]
+enabled = false
+auto_update = false
+
+[apps.vectorcraft]
+enabled = false
+auto_update = false
+
+[apps.filmcraft]
+enabled = false
+auto_update = false
+
+[apps.lightcraft]
+enabled = false
+auto_update = false
+
+[apps.pdfcraft]
+enabled = false
+auto_update = false
+
+[apps.effectcraft]
+enabled = false
+auto_update = false
+
+[apps.designcraft]
+enabled = false
+auto_update = false
+
+[apps.figcraft]
+enabled = false
+auto_update = false
+
+[apps.wordcraft]
+enabled = false
+auto_update = false
+
+[apps.soundcraft]
+enabled = false
+auto_update = false
+
+[apps.deckcraft]
+enabled = false
+auto_update = false
+
+[apps.cadcraft]
+enabled = false
+auto_update = false
+
+[apps.gridcraft]
+enabled = false
+auto_update = false
+
+[apps.texturecraft]
+name = "TextureCraft"
+enabled = false
+auto_update = false
+
+[apps.materialcraft]
+name = "MaterialCraft"
+enabled = false
+auto_update = false
+
+[apps.craft-anything]
+enabled = false
+auto_update = false
+
+[apps.solidcraft]
+enabled = false
+auto_update = false

@@ -1340,7 +1340,7 @@
                                             item.name }}</a>
                                         {% endif %}
                                         <div class="file-actions">
-                                            {% if ext in ['sc', 'step', 'stp'] %}
+                                            {% if config.get('CAD_ENABLED', true) and ext in ['sc', 'step', 'stp'] %}
                                             <a href="{{ url_for('cad_editor', path=item.path) }}" class="edit-btn"
                                                 target="_blank" rel="noopener" aria-label="编辑 {{ item.name }}"
                                                 title="编辑 {{ item.name }}"><i class="fas fa-edit"></i></a>
@@ -1582,6 +1582,7 @@
 
     <!-- 浮动工具栏 -->
     <div class="floating-toolbar">
+        {% if not config.get("YFS_PRODUCTION") %}
         <a href="{{ url_for('set_root') }}" class="toolbar-btn change-folder-btn" title="更换文件夹">
             📁
             <span class="tooltip-text">更换文件夹</span>
@@ -1590,6 +1591,7 @@
             📌
             <span class="tooltip-text">设为共享文件夹</span>
         </button>
+        {% endif %}
         <a href="{{ url_for('index') }}" class="toolbar-btn back-btn" title="返回选择界面">
             🏠
             <span class="tooltip-text">返回选择界面</span>

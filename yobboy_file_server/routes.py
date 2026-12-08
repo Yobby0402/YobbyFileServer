@@ -1127,7 +1127,13 @@ def init_app(app):
     from .drawio_files_web import register_drawio_files
     from .external_mcp import register_external_mcp
     register_drawio_files(app, is_logged_in, DRAWIO_EXTENSIONS)
-    register_external_mcp(app)
+    if app.config.get("YFS_PRODUCTION"):
+        from .server_settings import register_server_settings
+        from .application_status import register_application_status
+        register_server_settings(app, is_logged_in)
+        register_application_status(app, is_logged_in)
+    else:
+        register_external_mcp(app)
 
     def _todo_kb_root_dir() -> str:
         return str(app.config.get('ROOT_DIR') or project_base_dir())
@@ -1506,7 +1512,9 @@ def init_app(app):
         if 'logged_in' not in session:
             return redirect(url_for('login'))
         
-        return render_template('choice.html')
+        from .application_status import CRAFT_APPS
+        cad_ready = os.path.isfile(os.path.join(app.static_folder, 'solidcraft', 'index.html'))
+        return render_template('choice.html', craft_apps=CRAFT_APPS, cad_ready=cad_ready)
 
     @app.route('/todo/v2')
     def todo_v2_page():
@@ -4307,6 +4315,8 @@ def init_app(app):
     @app.route('/set_root', methods=['GET', 'POST'])
     def set_root():
         """设置根目录（需要管理员密码）"""
+        if current_app.config.get("YFS_PRODUCTION"):
+            abort(404)
         if 'logged_in' not in session:
             return redirect(url_for('login'))
         
@@ -4347,6 +4357,8 @@ def init_app(app):
     @app.route('/set_current_as_root', methods=['POST'])
     def set_current_as_root():
         """将当前浏览的文件夹设置为共享根目录（需要管理员密码）"""
+        if current_app.config.get("YFS_PRODUCTION"):
+            abort(404)
         if 'logged_in' not in session:
             return jsonify({'error': '请先登录'}), 401
         
@@ -4407,6 +4419,8 @@ def init_app(app):
     @app.route('/docker-settings', methods=['GET', 'POST'])
     def docker_settings():
         """Manage Docker HTTPS settings behind the administrator password."""
+        if app.config.get("YFS_PRODUCTION"):
+            abort(404)
         if not is_logged_in():
             return redirect(url_for('login'))
 
@@ -4874,6 +4888,7 @@ def init_app(app):
             )
 
             if password == configured_password:
+                session.pop('server_settings_csrf', None)
                 session['logged_in'] = True
                 _routes_logger.info('用户登录成功')
                 return _login_response(ok=True)
@@ -4889,6 +4904,7 @@ def init_app(app):
     def logout():
         """登出功能"""
         session.pop('logged_in', None)
+        session.pop('server_settings_csrf', None)
         return redirect(url_for('login'))
     
     @app.route('/help')

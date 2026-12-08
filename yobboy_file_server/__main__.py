@@ -1,7 +1,6 @@
-from .main import MainWindow, run_flask_app
+from .main import run_flask_app
 
 import sys
-from PyQt5.QtWidgets import QApplication
 
 
 def main() -> None:
@@ -9,6 +8,7 @@ def main() -> None:
         info_file_path = sys.argv[2] if len(sys.argv) > 2 else None
         run_flask_app(info_file_path)
     else:
+        from .desktop import QApplication, MainWindow
         app = QApplication(sys.argv)
         window = MainWindow()
         window.show()

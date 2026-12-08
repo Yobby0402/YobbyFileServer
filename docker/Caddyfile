@@ -1,0 +1,11 @@
+{$YFS_HOST} {
+    tls internal
+    reverse_proxy yfs:5001
+}
+
+{$YFS_CRAFT_HOST} {
+    tls internal
+    @readiness path /readyz/*
+    header @readiness Access-Control-Allow-Origin "*"
+    reverse_proxy craft:8080
+}

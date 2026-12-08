@@ -176,12 +176,13 @@ def register_voice_notes_routes(app, is_logged_in):
             port = int(app.config.get("SERIAL_HTTPS_PORT", default_port))
             https_url = f"https://{host}:{port}/voice-notes"
         service = {"state": "stopped", "message": "等待转写任务", "backend": ""}
-        if worker:
+        status_worker = transcription_worker() if app.config.get("VOICE_NOTES_SERVICE_URL") else worker
+        if status_worker:
             try:
-                service = worker.health()
+                service = status_worker.health()
             except (OSError, ValueError):
-                if worker.service:
-                    service = worker.service.status()
+                service = (status_worker.service.status() if status_worker.service else
+                           {"state": "unavailable", "message": "语音转写不可用，录音和笔记仍可使用", "backend": ""})
         return jsonify(free_bytes=disk.free, low_disk=disk.free < 1024 ** 3,
                        https_url=https_url, model=service,
                        queue=worker.queue.qsize() if worker else 0)
