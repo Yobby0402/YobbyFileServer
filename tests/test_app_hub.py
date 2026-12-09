@@ -66,17 +66,17 @@ def test_both_homepages_remain_public_with_the_same_catalog_when_craft_is_offlin
     assert pages[0].data == pages[1].data
     assert '文件浏览器' in pages[0].text
     assert 'https://yfs.test:8443/login?next=' in pages[0].text
-    assert 'PhotoCraft' in pages[0].text and pages[0].text.count('<h2>SolidCraft</h2>') == 1
+    assert 'PhotoCraft' in pages[0].text and pages[0].text.count('data-id="solidcraft"') == 1
     assert '/cad/' not in pages[0].text
     state = hub.test_client().get('/app-hub/state').json
-    assert state == {'craft': {}, 'admin': None, 'games': True}
+    assert state == {'craft': {}, 'games': True}
 
 
 def test_public_status_only_links_ready_apps_and_never_opens_a_tool(hub, monkeypatch):
     now = 0
     monkeypatch.setattr(application_status, 'monotonic', lambda: now)
     apps = [dict(id='pdfcraft', url='pdfcraft/', enabled=True, state='ready', active='0.23.2'),
-            dict(id='solidcraft', url='solidcraft/', enabled=True, state='ready', active='1.0.0'),
+            dict(id='solidcraft', url='solidcraft/', enabled=True, state='ready', active='1.0.0', released='2026-11-18T00:00:00Z'),
             dict(id='photocraft', url='/photocraft/', enabled=False, state='ready', active='1.0.0'),
             dict(id='wordcraft', url='/wordcraft/', enabled=True, state='installing', active=None),
             dict(id='deckcraft', url='//outside.test/', enabled=True, state='ready', active='1.0.0'),
@@ -90,7 +90,8 @@ def test_public_status_only_links_ready_apps_and_never_opens_a_tool(hub, monkeyp
         assert set(state['craft']) == {'pdfcraft', 'solidcraft'}
         assert state['craft']['pdfcraft']['hosted'] == 'https://craft.test:8443/yfs-pdfcraft/'
         assert state['craft']['solidcraft']['href'] == 'https://craft.test:8443/solidcraft/'
-        assert state['admin'] == 'https://craft.test:8443/admin/'
+        assert state['craft']['solidcraft']['released'] == '2026-11-18T00:00:00Z'
+        assert 'admin' not in state
         assert client.get('/app-hub/state').json == state
         assert calls[0] == ('GET', '/status.json')
         assert sorted(path for _, path in calls[1:]) == [
@@ -107,10 +108,10 @@ def test_in_flight_refresh_does_not_serve_expired_ready_links(hub, monkeypatch):
 
     def craft_state(_config):
         if now == 0:
-            return {'solidcraft': {'href': 'https://craft.test:8443/solidcraft/'}}, 'https://craft.test:8443/admin/'
+            return {'solidcraft': {'href': 'https://craft.test:8443/solidcraft/'}}
         refresh_started.set()
         assert finish_refresh.wait(timeout=5)
-        return {}, None
+        return {}
 
     monkeypatch.setattr(application_status, 'craft_state', craft_state)
 
@@ -123,10 +124,10 @@ def test_in_flight_refresh_does_not_serve_expired_ready_links(hub, monkeypatch):
         refresh = pool.submit(get_state)
         try:
             assert refresh_started.wait(timeout=5)
-            assert get_state() == {'craft': {}, 'admin': None, 'games': True}
+            assert get_state() == {'craft': {}, 'games': True}
         finally:
             finish_refresh.set()
-        assert refresh.result() == {'craft': {}, 'admin': None, 'games': True}
+        assert refresh.result() == {'craft': {}, 'games': True}
 
 
 def test_signed_in_craft_policy_still_offers_ready_links(hub):

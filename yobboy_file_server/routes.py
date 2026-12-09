@@ -21,6 +21,7 @@ from mdit_py_plugins import tasklists, deflist, footnote
 from urllib.parse import quote # 导入 quote 用于编码文件名
 import posixpath # 用于处理 URL 路径
 from . import file_library, library_shares
+from .server_admin import revoke_admin_grant
 from .share_links import ShareLinkManager  # 导入分享链接管理器
 from .todo_manager import todo_manager
 from .todo_extended_manager import todo_extended_manager
@@ -4603,7 +4604,7 @@ def init_app(app):
             )
 
             if password == configured_password:
-                session.pop('server_settings_csrf', None)
+                revoke_admin_grant()
                 session['logged_in'] = True
                 _routes_logger.info('用户登录成功')
                 return _login_response(ok=True)
@@ -4619,7 +4620,7 @@ def init_app(app):
     def logout():
         """登出功能"""
         session.pop('logged_in', None)
-        session.pop('server_settings_csrf', None)
+        revoke_admin_grant()
         return redirect(url_for('login'))
     
     @app.route('/help')

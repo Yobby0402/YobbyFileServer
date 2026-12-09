@@ -499,6 +499,7 @@ def create_app(debug=False):
                           VOICE_NOTES_SERVICE_URL=os.environ.get('YFS_VOICE_NOTES_SERVICE_URL', ''),
                           CRAFT_SHARE_DIR=os.environ.get('YFS_CRAFT_SHARE_DIR', ''),
                           YFS_PUBLIC_URL=os.environ.get('YFS_PUBLIC_URL', '').rstrip('/'),
+                          CRAFT_ADMIN_CREDENTIALS_FILE=os.environ.get('YFS_CRAFT_ADMIN_CREDENTIALS_FILE', ''),
                           CRAFT_INTERNAL_URL=os.environ.get('YFS_CRAFT_INTERNAL_URL', ''),
                           CRAFT_PUBLIC_URL=os.environ.get('YFS_CRAFT_PUBLIC_URL', '').rstrip('/'))
         from .file_library import read_policy, validate_mounts

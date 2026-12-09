@@ -7,6 +7,7 @@
   <h1>服务器设置</h1>
   <p><a href="/">返回应用选择</a></p>
   {% if csrf %}
+    <p><a href="{{ url_for('craft_admin.index') }}">Craft 管理与更新</a></p>
     <p>服务运行中 · {{ config.get('YFS_VERSION', '未标记版本') }}</p>
     {% if request.args.get('saved') == '1' %}<p role="status">设置已保存并生效。</p>{% endif %}
     <form method="post">

@@ -5,11 +5,14 @@ const yfs = process.env.HUB_TEST_YFS;
 const craft = process.env.HUB_TEST_CRAFT;
 const password = process.env.HUB_TEST_PASSWORD;
 const phase = process.env.HUB_TEST_PHASE;
-const craftAdmin = process.env.HUB_TEST_CRAFT_ADMIN;
-const craftAdminPassword = process.env.HUB_TEST_CRAFT_ADMIN_PASSWORD;
+const adminPassword = process.env.HUB_TEST_YFS_ADMIN_PASSWORD;
+const settings = `${yfs}/server-settings`;
+const management = `${settings}/craft`;
+const isolated = process.env.HUB_TEST_ISOLATED === '1' && [yfs, craft].every(origin =>
+  origin && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname));
 
 test.use({ ignoreHTTPSErrors: true, channel: 'chromium' });
-test.skip(!yfs || !craft || !password, 'Requires isolated Hub HTTPS addresses and test credentials');
+test.skip(!isolated || !password, 'Requires HUB_TEST_ISOLATED=1, loopback HTTPS addresses, and test credentials');
 
 async function openFiles(page) {
   await page.getByRole('link', { name: '打开 文件浏览器' }).click();
@@ -43,11 +46,26 @@ for (const [index, origin] of [yfs, craft].entries()) {
     await expect(page).toHaveTitle('Craft Hub');
     await expect(page.getByRole('heading', { name: 'SolidCraft', exact: true })).toHaveCount(1);
     await expect(page.locator('[data-group="Craft"] [data-unavailable]:visible')).toHaveCount(17);
-    await expect(page.locator('[data-group="Craft"] a[href]')).toHaveCount(0);
+    await expect(page.locator('[data-group="Craft"] [data-open][href]')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Craft 管理与更新' })).toHaveCount(0);
     await page.screenshot({ path: info.outputPath('offline-hub.png') });
+    const details = page.getByRole('button', { name: 'PhotoCraft 详情' });
+    const icon = page.locator('[data-id="photocraft"] img');
+    await expect(icon).toBeVisible();
+    await expect.poll(() => icon.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+    await details.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'PhotoCraft' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Non-destructive editing' })).toBeVisible();
+    await expect(dialog.getByRole('link', { name: '打开 PhotoCraft' })).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath('offline-details.png') });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(details).toBeFocused();
     await page.getByRole('button', { name: '列表' }).click();
     await expect(page.getByRole('button', { name: '列表' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByLabel('排序').selectOption('name');
+    await expect(page.locator('#apps > li').first()).not.toHaveAttribute('data-id', 'files');
     const search = page.getByRole('searchbox');
     await search.fill('文件浏览器');
     await expect(page.getByRole('heading', { name: 'PhotoCraft' })).toHaveCount(0);
@@ -63,25 +81,72 @@ test('opens the standalone SolidCraft editor after Craft comes back', async ({ p
   test.setTimeout(60000);
   await page.goto(`${yfs}/`);
   await expect(page.getByRole('heading', { name: 'SolidCraft', exact: true })).toHaveCount(1);
-  await expect(page.getByRole('link', { name: '打开 VectorCraft' })).toHaveCount(0);
-  await page.getByRole('link', { name: '打开 SolidCraft' }).click();
+  await expect(page.getByRole('link', { name: '打开 SolidCraft' })).toBeVisible();
+  await page.getByRole('button', { name: 'VectorCraft 详情' }).click();
+  const disabled = page.getByRole('dialog', { name: 'VectorCraft' });
+  await expect(disabled.getByText('不可用', { exact: true })).toBeVisible();
+  await expect(disabled.getByRole('link', { name: '打开 VectorCraft' })).toHaveCount(0);
+  await expect(disabled.locator('[data-open][href]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'SolidCraft 详情' }).click();
+  await page.getByRole('dialog', { name: 'SolidCraft' }).getByRole('link', { name: '打开 SolidCraft' }).click();
   await expect(page).toHaveURL(`${craft}/solidcraft/`);
   await expect(page).toHaveTitle('SolidCraft');
   await expect(page.locator('#solidcraft_canvas')).toBeVisible({ timeout: 30000 });
   await expect(page.getByText('Loading SolidCraft…', { exact: true })).toBeHidden({ timeout: 30000 });
 });
 
-test('keeps the native Craft updates behind Craft admin login', async ({ page }) => {
-  test.skip(phase !== 'ready' || !craftAdmin || !craftAdminPassword, 'Requires an isolated Craft administrator');
-  await page.goto(`${craft}/`);
+test('uses only YFS administrator authorization for Craft management', async ({ page, context }) => {
+  test.skip(!adminPassword || !['ready', 'offline'].includes(phase), 'Requires isolated YFS administrator');
+  test.setTimeout(90000);
+  const oldAction = `${craft}/admin/api/apps/solidcraft/disable`;
+  const action = `${management}/solidcraft`;
+  const denied = async () => {
+    expect((await page.request.get(management)).status()).toBe(403);
+    expect((await page.request.post(action, { form: { action: 'disable' } })).status()).toBe(403);
+    expect((await page.request.get(`${craft}/admin/`)).status()).toBe(404);
+    expect((await page.request.post(oldAction, { data: {} })).status()).toBe(404);
+  };
+  await denied();
+  await page.goto(`${yfs}/`);
+  await openFiles(page);
+  await denied();
+  await page.goto(settings);
+  await expect(page.getByRole('link', { name: 'Craft 管理与更新' })).toHaveCount(0);
+  await page.getByLabel('管理员密码').fill(adminPassword);
+  await page.getByRole('button', { name: '解锁' }).click();
   await page.getByRole('link', { name: 'Craft 管理与更新' }).click();
-  await expect(page).toHaveURL(/\/auth\/login/);
-  await page.getByLabel('User name').fill(craftAdmin);
-  await page.getByLabel('Password', { exact: true }).fill(craftAdminPassword);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page).toHaveURL(`${craft}/admin/`);
-  const solidcraft = page.getByRole('row').filter({ hasText: 'SolidCraft' });
-  await expect(solidcraft.getByRole('button', { name: 'Update now' })).toBeVisible();
+  await expect(page).toHaveURL(management);
+  await expect(page.getByRole('heading', { name: 'Craft 管理与更新' })).toBeVisible();
+  if (phase === 'offline') {
+    await expect(page.getByRole('status')).toHaveText('Craft 管理服务不可用。');
+    await page.getByRole('link', { name: '服务器设置' }).click();
+    await expect(page.getByRole('button', { name: '保存' })).toBeVisible();
+  } else {
+    const app = page.getByRole('region', { name: 'SolidCraft', exact: true });
+    await expect(app.getByRole('button', { name: '检查更新' })).toBeVisible();
+    await expect(app.getByRole('button', { name: '立即更新' })).toBeVisible();
+    expect((await page.request.post(action, { form: { action: 'disable' } })).status()).toBe(403);
+    expect((await page.request.post(oldAction, { data: {} })).status()).toBe(404);
+    const hub = await context.newPage();
+    await hub.goto(`${yfs}/`);
+    const open = hub.getByRole('link', { name: '打开 SolidCraft' });
+    await expect(open).toHaveCount(1);
+    await app.getByRole('button', { name: '停用' }).click();
+    try {
+      await expect(open).toHaveCount(0, { timeout: 15000 });
+    } finally {
+      await expect.poll(async () => {
+        await page.goto(management);
+        return app.getByRole('button', { name: '启用', exact: true }).count();
+      }, { timeout: 15000 }).toBe(1);
+      await app.getByRole('button', { name: '启用', exact: true }).click();
+    }
+    await expect(open).toHaveCount(1, { timeout: 15000 });
+    await hub.close();
+  }
+  await page.goto(`${yfs}/logout`);
+  await denied();
 });
 
 test('opens the existing PdfCraft bridge, retaining anonymous access, downloads, and YFS saves', async ({ page, context }) => {

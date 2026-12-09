@@ -1,0 +1,10 @@
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+main { margin: 22px auto; padding: 0 16px; max-width: 1120px; }
+.management-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 12px; }
+section { border: 1px solid color-mix(in srgb, CanvasText 25%, Canvas); padding: 15px; }
+section h2 { margin: 0; font-size: 18px; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; }
+dd { margin: 0; }
+form { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+button, input { font: inherit; padding: 4px 8px; }
+summary { cursor: pointer; margin: 8px 0; }

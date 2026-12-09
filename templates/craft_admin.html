@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Craft 管理与更新</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='app-hub/admin.css') }}">
+<main>
+  <p><a href="{{ url_for('server_settings') }}">← 服务器设置</a></p>
+  <h1>Craft 管理与更新</h1>
+  {% if notice %}<p role="status">{{ notice }}</p>{% endif %}
+  {% if data %}
+    <p><a href="{{ url_for('craft_admin.index') }}">刷新状态</a>{% if data.running %} · {{ data.running }}{% endif %}</p>
+    <div class="management-list">
+    {% for item in apps %}
+    <section aria-label="{{ item.name }}">
+      <h2>{{ item.name }}</h2>
+      <dl>
+        <dt>状态</dt><dd>{{ {'ready':'就绪', 'disabled':'停用', 'installing':'安装中', 'not_installed':'未安装', 'failed':'错误'}.get(item.state, item.state) }}</dd>
+        <dt>当前</dt><dd>{{ item.active or '—' }}</dd>
+        <dt>最新</dt><dd>{{ item.latest or '—' }}</dd>
+        {% if item.pinned %}<dt>固定</dt><dd>{{ item.pinned }}</dd>{% endif %}
+        {% if item.blocked %}<dt>已阻止</dt><dd>{{ item.blocked | join(', ') }}</dd>{% endif %}
+        {% if item.pending %}<dt>待切换</dt><dd>{{ item.pending }}</dd>{% endif %}
+      </dl>
+      {% if item.error %}<p role="status">{{ item.error.message }}</p>{% endif %}
+      <form method="post" action="{{ url_for('craft_admin.action', app_id=item.id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        {% if item.enabled %}
+          {% for operation in ['disable', 'check', 'update'] %}<button name="action" value="{{ operation }}">{{ actions[operation] }}</button>{% endfor %}
+          {% if item.pending %}<button name="action" value="apply">{{ actions.apply }}</button>{% endif %}
+          {% if item.pinned %}<button name="action" value="unpin">{{ actions.unpin }}</button>{% endif %}
+        {% else %}<button name="action" value="enable">{{ actions.enable }}</button>{% endif %}
+      </form>
+      {% if item.enabled %}
+      <details><summary>版本操作</summary>
+        <form method="post" action="{{ url_for('craft_admin.action', app_id=item.id) }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <label>版本 <input name="version" maxlength="{{ version_limit }}" list="versions-{{ item.id }}"></label>
+          <datalist id="versions-{{ item.id }}">{% for release in (item.installed + (item.blocked | default([]))) | unique %}<option value="{{ release }}">{% endfor %}</datalist>
+          {% for operation in version_actions %}<button name="action" value="{{ operation }}">{{ actions[operation] }}</button>{% endfor %}
+        </form>
+      </details>
+      {% endif %}
+    </section>
+    {% endfor %}
+    </div>
+    {% if data.results %}
+    <h2>最近操作</h2>
+    <ul>{% for result in data.results %}<li>{{ result.app }} · {{ actions.get(result.action, result.action) }} · {{ result.message }}</li>{% endfor %}</ul>
+    {% endif %}
+  {% elif not notice %}<p role="status">Craft 管理服务不可用。</p>{% endif %}
+</main>
+</html>

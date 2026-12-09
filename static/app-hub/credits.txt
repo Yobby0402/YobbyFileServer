@@ -1,4 +1,6 @@
-The Craft catalog subset comes from storytold/craft-launcher, commit da456e1dd409ec575096c199b9ea7ec730fabf2c,
-as vendored by AurelioB/artcraft-web-launcher v0.6.1 (571b17b6f9665fe69d537fc511d6cc9f31ac4ce8).
-It retains the app order, identifiers, names, taglines and colors. See LICENSE-MIT, LICENSE-APACHE and NOTICE.
-The YFS Hub markup, styles and behavior are implemented in this repository; no application binaries or remote assets are loaded by the homepage.
+Craft names, canonical icons, localized app taglines and app introductions/features come from the vendored storytold/craft-launcher catalog
+(da456e1dd409ec575096c199b9ea7ec730fabf2c) in AurelioB/artcraft-web-launcher v0.6.1
+(571b17b6f9665fe69d537fc511d6cc9f31ac4ce8). See LICENSE-MIT, LICENSE-APACHE and NOTICE.
+SolidCraft's icon retains its original notices in icons/. Archivo and Geist Mono use the OFL texts in fonts/.
+The YFS icons and fallbacks for TextureCraft and MaterialCraft are local artwork. The upstream ArtCraft
+brand header mark and remote screenshots are not included. YFS uses the original launcher layout as the reference for its offline-capable HTML, CSS and interactions.

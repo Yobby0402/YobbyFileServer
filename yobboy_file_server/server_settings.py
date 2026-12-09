@@ -1,19 +1,22 @@
 """Production-only administration and module availability."""
 import hmac
 import json
-import secrets
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
 
-from flask import abort, redirect, render_template, request, session, url_for
+from flask import abort, redirect, render_template, request, url_for
 
+from .craft_admin import register_craft_admin
 from .logging_setup import get_logs_dir
+from .server_admin import AdminGrants, admin_token, grant_admin
 
 
 def register_server_settings(app, is_logged_in):
     from .main import apply_upload_size_config
 
+    app.extensions['server_admin_grants'] = AdminGrants()
+    register_craft_admin(app, is_logged_in)
     state_path = Path(app.config['DATA_DIR']) / 'server-settings.json'
     lock = Lock()
     if state_path.is_file():
@@ -56,9 +59,9 @@ def register_server_settings(app, is_logged_in):
                 supplied.encode(), password.encode()
             ):
                 abort(403)
-            session['server_settings_csrf'] = secrets.token_urlsafe(32)
+            grant_admin()
             return redirect(url_for('server_settings'))
-        csrf = session.get('server_settings_csrf')
+        csrf = admin_token()
         if request.method == 'POST':
             if request.form.get('action') != 'save':
                 abort(400)

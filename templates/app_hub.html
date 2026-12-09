@@ -1,3 +1,60 @@
+{% macro tint(app) -%}
+--accent: {{ app.color }}; --ink-light: {{ app.ink_light or 'var(--ink)' }}; --ink-dark: {{ app.ink_dark or 'var(--ink)' }}
+{%- endmacro %}
+{% macro icon(app) -%}
+<img class="logo" src="{{ url_for('static', filename='app-hub/icons/' ~ app.icon) }}" alt="" width="56" height="56">
+{%- endmacro %}
+{% macro name(app) -%}
+{% if app.name.endswith('Craft') and app.name != 'Craft' %}{{ app.name[:-5] }}<span class="accent">Craft</span>{% else %}{{ app.name }}{% endif %}
+{%- endmacro %}
+{% macro open_link(app, enabled) -%}
+<a class="open" data-open{% if app.href %} data-yfs-url="{{ app.href }}"{% endif %}{% if enabled %} href="{{ app.href }}"{% else %} hidden{% endif %}>打开<span class="visually-hidden"> {{ app.name }}</span></a>
+<span class="open disabled" data-unavailable{% if enabled %} hidden{% endif %}>不可用</span>
+{%- endmacro %}
+{% macro card(app, group, enabled) -%}
+<li class="app" data-id="{{ app.id }}" data-group="{{ group }}" style="{{ tint(app) }}">
+  <div class="card-head">
+    <span class="number" aria-hidden="true"></span>
+    <span class="card-links">
+      {% if app.website %}<a href="{{ app.website }}" target="_blank" rel="noopener noreferrer">网站 ↗</a>{% endif %}
+      {% if app.repository %}<a href="https://github.com/{{ app.repository }}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>{% endif %}
+      {% if group == 'YFS' %}YFS{% endif %}
+    </span>
+  </div>
+  <div class="card-body">
+    <div class="identity">
+      {{ icon(app) }}
+      <div class="identity-text">
+        <h2 class="name">{{ name(app) }}</h2>
+        {% if app.tagline %}<p class="tagline">{{ app.tagline_zh or app.tagline }}</p>{% endif %}
+        {% if app.publisher %}<p class="byline{% if app.kind == 'official' %} official{% endif %}">由 {{ app.publisher }} 提供</p>{% endif %}
+      </div>
+    </div>
+    <p class="version" data-version hidden></p>
+    <div class="actions">
+      {{ open_link(app, enabled) }}
+      <button type="button" class="detail-trigger" data-details aria-label="{{ app.name }} 详情">…</button>
+    </div>
+  </div>
+  <template>
+    <button type="button" class="back-link" data-close autofocus>← 返回应用</button>
+    <div class="details-hero">{{ icon(app) }}<h2 class="name" id="details-name">{{ name(app) }}</h2></div>
+    {% if app.details %}
+    <p class="headline">{{ app.details.headline }}</p>
+    <div class="about">{% for paragraph in app.details.about %}<p>{{ paragraph }}</p>{% endfor %}</div>
+    <h3 class="details-heading">功能</h3>
+    <div class="features">
+      {% for feature in app.details.features %}
+      <section class="feature"><h4>{{ feature.title }}</h4><p>{{ feature.text }}</p></section>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="headline">{{ app.description }}</p>
+    {% endif %}
+    <div class="actions">{{ open_link(app, enabled) }}</div>
+  </template>
+</li>
+{%- endmacro %}
 <!doctype html>
 <html lang="zh-CN" data-theme="system">
 <head>
@@ -5,48 +62,42 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>Craft Hub</title>
+  <link rel="preload" href="{{ url_for('static', filename='app-hub/fonts/archivo-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='app-hub/hub.css') }}">
   <script defer src="{{ url_for('static', filename='app-hub/hub.js') }}"></script>
 </head>
 <body>
   <header class="topbar">
     <a href="/" class="brand"><span aria-hidden="true" class="brand-mark">C</span> Craft Hub</a>
+    <span class="suite">Craft App Suite</span>
     <div class="controls">
       <div class="segments" role="group" aria-label="应用视图">
-        <button type="button" data-view="grid" aria-pressed="true">卡片</button>
+        <button type="button" data-view="grid" aria-pressed="true">网格</button>
         <button type="button" data-view="list" aria-pressed="false">列表</button>
       </div>
       <label class="visually-hidden" for="theme">主题</label>
       <select id="theme"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select>
-      <a class="admin" data-admin hidden>Craft 管理与更新</a>
     </div>
   </header>
   <main>
+    <h1 class="visually-hidden">应用</h1>
     <div class="toolbar">
-      <h1>应用</h1>
       <span id="count" aria-live="polite"></span>
-      <label class="visually-hidden" for="search">搜索应用</label>
-      <input id="search" type="search" placeholder="搜索应用" autocomplete="off">
+      <div class="search-sort">
+        <label class="sort-control" for="sort">排序
+          <select id="sort"><option value="suite">默认顺序</option><option value="name">名称</option><option value="newest">最新发布</option></select>
+        </label>
+        <label class="visually-hidden" for="search">搜索应用</label>
+        <input id="search" type="search" placeholder="搜索应用" autocomplete="off">
+      </div>
     </div>
     <ul id="apps" data-layout="grid">
-      {% for app in yfs_apps %}
-      {% set enabled = app.id != 'games' or games_enabled %}
-      <li class="app" data-id="{{ app.id }}" data-group="YFS" style="--accent: {{ app.color }}">
-        <div class="card-head"><span>YFS</span><span aria-hidden="true">{{ '%02d' | format(loop.index) }}</span></div>
-        <div class="identity"><h2>{{ app.name }}</h2>{% if app.tagline %}<p>{{ app.tagline }}</p>{% endif %}</div>
-        <div class="action"><a data-open data-yfs-url="{{ app.href }}"{% if enabled %} href="{{ app.href }}"{% else %} hidden{% endif %}>打开<span class="visually-hidden"> {{ app.name }}</span></a><span data-unavailable{% if enabled %} hidden{% endif %}>不可用</span></div>
-      </li>
-      {% endfor %}
-      {% for app in craft_apps %}
-      <li class="app" data-id="{{ app.id }}" data-group="Craft" style="--accent: {{ app.color | default('#456477', true) }}">
-        <div class="card-head"><span>CRAFT</span><span aria-hidden="true">{{ '%02d' | format(loop.index) }}</span></div>
-        <div class="identity"><h2>{{ app.name }}</h2><p>{{ app.tagline }}</p></div>
-        <div class="action"><span data-version hidden></span><a data-open hidden>打开<span class="visually-hidden"> {{ app.name }}</span></a><span data-unavailable>不可用</span></div>
-      </li>
-      {% endfor %}
+      {% for app in yfs_apps %}{{ card(app, 'YFS', app.id != 'games' or games_enabled) }}{% endfor %}
+      {% for app in craft_apps %}{{ card(app, 'Craft', false) }}{% endfor %}
     </ul>
     <p id="empty" hidden>没有匹配的应用</p>
+    <dialog id="details" aria-labelledby="details-name"></dialog>
   </main>
-  <footer><a href="{{ url_for('static', filename='app-hub/credits.txt') }}">Craft 目录来源与许可</a></footer>
+  <footer><div class="wrap"><a href="{{ url_for('static', filename='app-hub/credits.txt') }}">Craft 目录来源与许可</a></div></footer>
 </body>
 </html>

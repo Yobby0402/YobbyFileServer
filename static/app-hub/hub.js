@@ -3,32 +3,65 @@
   const cards = [...list.querySelectorAll('[data-id]')];
   const craft = cards.filter(card => card.dataset.group === 'Craft');
   const games = cards.find(card => card.dataset.id === 'games');
-  const admin = document.querySelector('[data-admin]');
+  const details = document.querySelector('#details');
+  let currentCard;
   const search = document.querySelector('#search');
+  const sort = document.querySelector('#sort');
   const theme = document.querySelector('#theme');
   const views = document.querySelectorAll('[data-view]');
 
-  function setLink(link, url) {
+  function renderAvailability(container, url) {
+    const link = container.querySelector('[data-open]');
     if (url) link.href = url;
     else link.removeAttribute('href');
     link.hidden = !url;
+    container.querySelector('[data-unavailable]').hidden = !!url;
   }
 
   function available(card, url) {
-    setLink(card.querySelector('[data-open]'), url);
-    card.querySelector('[data-unavailable]').hidden = !!url;
+    renderAvailability(card, url);
+    if (currentCard === card) renderAvailability(details, url);
   }
+
+  for (const card of cards) {
+    card.querySelector('[data-details]').addEventListener('click', () => {
+      details.style.cssText = card.style.cssText;
+      details.replaceChildren(card.querySelector('template').content.cloneNode(true));
+      currentCard = card;
+      renderAvailability(details, card.querySelector('[data-open]').getAttribute('href'));
+      details.querySelector('[data-close]').addEventListener('click', () => details.close());
+      details.showModal();
+    });
+  }
+  details.addEventListener('close', () => { currentCard = null; });
 
   function filter() {
     const value = search.value.trim().toLocaleLowerCase();
+    const ordered = [...cards];
+    if (sort.value === 'name') {
+      ordered.sort((a, b) => a.querySelector('.name').textContent.localeCompare(b.querySelector('.name').textContent, 'zh-CN'));
+    } else if (sort.value === 'newest') {
+      ordered.sort((a, b) => (Date.parse(b.dataset.released) || 0) - (Date.parse(a.dataset.released) || 0));
+    }
+    // Keep keyboard focus in place unless the chosen order actually changes.
+    if (ordered.some((card, index) => list.children[index] !== card)) list.append(...ordered);
     let shown = 0;
-    for (const card of cards) {
+    for (const card of ordered) {
       const searchable = `${card.dataset.id} ${card.dataset.group} ${card.querySelector('.identity').textContent}`;
       card.hidden = !searchable.toLocaleLowerCase().includes(value);
-      if (!card.hidden) shown++;
+      if (!card.hidden) card.querySelector('.number').textContent = String(++shown).padStart(2, '0');
     }
     document.querySelector('#count').textContent = `${shown} 个应用`;
     document.querySelector('#empty').hidden = shown !== 0;
+  }
+
+  function renderVersion(card, app) {
+    const version = card.querySelector('[data-version]');
+    card.dataset.released = app?.released || '';
+    const date = new Date(card.dataset.released);
+    const release = Number.isFinite(date.getTime()) ? ` · ${date.toLocaleDateString('zh-CN', { dateStyle: 'long' })}` : '';
+    version.textContent = app?.version ? `版本 ${app.version}${release}${app.update ? ' · 有更新' : ''}` : '';
+    version.hidden = !app?.version;
   }
 
   function show(view) {
@@ -48,6 +81,7 @@
   theme.value = localStorage.getItem('yfsHubTheme') || 'system';
   document.documentElement.dataset.theme = theme.value || 'system';
   search.addEventListener('input', filter);
+  sort.addEventListener('change', filter);
   filter();
 
   async function refresh() {
@@ -58,19 +92,16 @@
       for (const card of craft) {
         const app = state.craft[card.dataset.id];
         available(card, app?.hosted || app?.href);
-        const version = card.querySelector('[data-version]');
-        version.textContent = app?.version ? `v${app.version}${app.update ? ' · 有更新' : ''}` : '';
-        version.hidden = !app?.version;
+        renderVersion(card, app);
       }
       available(games, state.games ? games.querySelector('[data-open]').dataset.yfsUrl : null);
-      setLink(admin, state.admin);
     } catch {
       for (const card of craft) {
         available(card, null);
-        card.querySelector('[data-version]').hidden = true;
+        renderVersion(card, null);
       }
-      setLink(admin, null);
     } finally {
+      if (sort.value === 'newest') filter();
       setTimeout(refresh, 5000);
     }
   }

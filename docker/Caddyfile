@@ -5,6 +5,8 @@
 
 {$YFS_CRAFT_HOST} {
     tls internal
+    @craftManagement path /admin /admin/*
+    respond @craftManagement 404
     @hub path / /app-hub/state /static/app-hub/*
     handle @hub {
         reverse_proxy yfs:5001 {
