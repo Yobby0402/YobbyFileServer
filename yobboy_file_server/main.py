@@ -33,6 +33,7 @@ from .shared_serial_hub import (
 )
 from .paths import project_base_dir
 from .paths import get_data_dir, get_logs_dir as get_runtime_logs_dir, resolve_path
+from .production_auth import validate_production_credentials
 from .game_chat import init_games_chat_socketio
 from .game_gomoku import init_gomoku_socketio
 from .game_zhajinhua import init_zhajinhua_socketio
@@ -483,15 +484,15 @@ def create_app(debug=False):
         log_connection_info()
 
     # 先加载配置，再初始化路由（这样路由初始化时能读取到正确的配置）
-    load_or_create_config(app)
+    production = os.environ.get('YFS_PRODUCTION') == '1'
+    load_or_create_config(app, production=production)
 
-    if os.environ.get('YFS_PRODUCTION') == '1':
+    if production:
         secret = os.environ.get('YFS_SECRET_KEY', '')
-        passwords = [app.config.get(key, '') for key in ('PASSWORD', 'ADMIN_PASSWORD')]
-        if len(secret) < 32 or len(passwords[0]) != 6 or len(passwords[1]) < 12 or len(set(passwords)) != 2 or any(
-            not value or value in {'password', 'admin123', 'changeme', 'ats123'} for value in passwords
-        ):
-            raise RuntimeError('Set YFS_SECRET_KEY (32+ chars), a non-default six-character site password, and a distinct admin password (12+ chars)')
+        validate_production_credentials(
+            secret, app.config['PASSWORD'], app.config['ADMIN_PASSWORD'],
+            allow_legacy_lan=os.environ.get('YFS_ALLOW_LEGACY_LAN_PASSWORDS') == '1',
+        )
         app.config.update(YFS_PRODUCTION=True, SECRET_KEY=secret,
                           SESSION_COOKIE_SECURE=True, SESSION_COOKIE_SAMESITE='Lax',
                           YFS_VERSION=os.environ.get('YFS_VERSION', '未标记版本'),
@@ -1469,20 +1470,34 @@ def apply_local_ai_config(app, ini_config=None):
         app.config[k] = v
 
 
-def load_or_create_config(app):
+def load_or_create_config(app, *, production=False):
     """加载或创建配置文件"""
     config_file = app.config['CONFIG_FILE']
     config = configparser.ConfigParser()
 
-    if os.path.exists(config_file):
-        # 配置文件存在，加载配置
-        config.read(config_file, encoding='utf-8')
+    config_exists = os.path.exists(config_file)
+    if config_exists:
+        try:
+            config.read(config_file, encoding='utf-8')
+        except (configparser.Error, UnicodeError):
+            if production:
+                raise RuntimeError('Invalid production configuration') from None
+            raise
+    if production and 'settings' not in config:
+        raise RuntimeError('Production requires a configuration file with a settings section')
+
+    if config_exists:
         if 'settings' in config:
             settings = config['settings']
             root_dir = settings.get('root_dir', app.config['DEFAULT_ROOT_DIR'])
             pcb_assembly_dir = settings.get('pcb_assembly_dir', default_pcb_assembly_dir(root_dir))
-            password = settings.get('password', 'password')
-            admin_password = settings.get('admin_password', 'admin123')  # 管理员密码
+            try:
+                password = settings.get('password', '' if production else 'password')
+                admin_password = settings.get('admin_password', '' if production else 'admin123')
+            except configparser.Error:
+                if production:
+                    raise RuntimeError('Invalid production credentials configuration') from None
+                raise
             close_to_tray = settings.get('close_to_tray', 'false').lower() == 'true'  # 关闭到托盘
             port = int(settings.get('port', '5000'))  # 服务器端口
             git_enabled = settings.get('git_enabled', 'false').lower() == 'true'  # Git功能开关
