@@ -3,10 +3,11 @@ const dialog = document.querySelector('#save');
 const result = document.querySelector('#result');
 const ready = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' });
 const yfsOrigin = new URL(ready.headers.get('X-YFS-Origin')).origin;
-const account = await fetch('/auth/me', { cache: 'no-store' });
-if (account.status === 401) {
+// Check access to the tool itself so the wrapper follows the Launcher's site policy.
+const access = await fetch('/pdfcraft/', { method: 'HEAD', cache: 'no-store' });
+if (access.status === 401) {
     location.replace('/auth/login?next=' + encodeURIComponent(location.pathname.slice(1)));
-} else if (account.ok) {
+} else if (access.ok) {
     editor.src = '/pdfcraft/?host=parent';
     editor.hidden = false;
     document.querySelector('#status').hidden = true;
