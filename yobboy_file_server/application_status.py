@@ -26,7 +26,6 @@ class SiteApp(NamedTuple):
 
 YFS_APPS = (
     SiteApp('files', '文件浏览器', '/file_browser', '浏览、检索与共享文件', '#18765d', '在同一文件库中浏览目录、检索文件、下载内容和管理已有分享。'),
-    SiteApp('workbench', 'YFS 工作台', '/workbench/', '工作区和模块导航', '#365cbe', '从工作台进入 YFS 业务模块，继续使用现有文件与业务数据。'),
     SiteApp('tasks', 'ToDo 任务管理', '/todo/v2', '任务与会议', '#375fb3', '记录任务、安排时间并跟踪进度，也可整理会议记录。'),
     SiteApp('voice-notes', '语音笔记', '/voice-notes', '录音、转写与笔记', '#a64482', '录制并转写语音，将多段录音与整理后的文字保存在同一篇笔记中。'),
     SiteApp('compare', '产品对比', '/product_compare', '比较产品参数', '#654eac', '把产品的关键参数放在一起查看和对比。'),

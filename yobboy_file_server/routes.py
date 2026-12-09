@@ -4544,7 +4544,8 @@ def init_app(app):
         selected = request.args.get('next')
         if selected and current_app.config.get('YFS_PRODUCTION'):
             from .application_status import LOGIN_TARGETS
-            if selected not in LOGIN_TARGETS:
+            from .workbench_routes import is_voice_notes_target
+            if selected not in LOGIN_TARGETS and not is_voice_notes_target(selected):
                 selected = None
         else:
             selected = None

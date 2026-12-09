@@ -64,8 +64,39 @@ def test_missing_bundle_is_explicit_and_does_not_replace_the_legacy_home(client,
     assert "选择一个工作区" in legacy.text
 
 
-def test_workbench_preserves_legacy_cad_outside_the_unified_hub(client):
+def test_local_development_keeps_the_workbench_preview(client):
     client.post("/login", data={"password": "ui1234"}, headers={"Accept": "application/json"})
-    assert '<meta name="yfs-standalone-cad">' not in client.get("/workbench/").text
-    client.application.config['YFS_PRODUCTION'] = True
-    assert '<meta name="yfs-standalone-cad">' in client.get("/workbench/").text
+    assert client.get("/workbench/").status_code == 200
+    assert client.get("/workbench/samples").status_code == 200
+
+
+@pytest.mark.parametrize("path", [
+    "/workbench/", "/workbench/samples?section=history", "/workbench/login",
+    "/workbench/login?next=/workbench/", "/static/workbench/index.html",
+])
+@pytest.mark.parametrize("logged_in", [False, True])
+def test_production_workbench_redirects_to_hub(client, path, logged_in):
+    client.application.config["YFS_PRODUCTION"] = True
+    if logged_in:
+        client.post("/login", data={"password": "ui1234"})
+
+    response = client.get(path)
+    assert response.status_code == 302
+    assert response.location == "/"
+
+
+def test_production_voice_notes_uses_site_login_and_preserves_note_context(client):
+    client.application.config["YFS_PRODUCTION"] = True
+    target = "/voice-notes?note=abc"
+    response = client.get(target)
+    login = urlsplit(response.location)
+    assert login.path == "/login"
+    assert parse_qs(login.query)["next"] == [target]
+    assert client.get("/workbench/login", query_string={"next": target}).location == response.location
+    assert client.get(response.location).status_code == 200
+
+    response = client.post(response.location, data={"password": "ui1234"},
+                           headers={"Accept": "application/json"})
+    assert response.json["redirect"] == target
+    assert client.get(target).status_code == 200
+    assert client.get("/workbench/login", query_string={"next": target}).location == target

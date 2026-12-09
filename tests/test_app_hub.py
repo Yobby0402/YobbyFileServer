@@ -68,6 +68,9 @@ def test_both_homepages_remain_public_with_the_same_catalog_when_craft_is_offlin
     assert 'https://yfs.test:8443/login?next=' in pages[0].text
     assert 'PhotoCraft' in pages[0].text and pages[0].text.count('data-id="solidcraft"') == 1
     assert '/cad/' not in pages[0].text
+    assert 'YFS 工作台' not in pages[0].text
+    assert '/workbench/' not in pages[0].text
+    assert '语音笔记' in pages[0].text
     state = hub.test_client().get('/app-hub/state').json
     assert state == {'craft': {}, 'games': True}
 
