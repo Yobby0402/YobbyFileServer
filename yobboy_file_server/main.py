@@ -496,6 +496,7 @@ def create_app(debug=False):
                           SESSION_COOKIE_SECURE=True, SESSION_COOKIE_SAMESITE='Lax',
                           YFS_VERSION=os.environ.get('YFS_VERSION', '未标记版本'),
                           VOICE_NOTES_SERVICE_URL=os.environ.get('YFS_VOICE_NOTES_SERVICE_URL', ''),
+                          CRAFT_SHARE_DIR=os.environ.get('YFS_CRAFT_SHARE_DIR', ''),
                           CRAFT_INTERNAL_URL=os.environ.get('YFS_CRAFT_INTERNAL_URL', ''),
                           CRAFT_PUBLIC_URL=os.environ.get('YFS_CRAFT_PUBLIC_URL', '').rstrip('/'))
         from werkzeug.middleware.proxy_fix import ProxyFix

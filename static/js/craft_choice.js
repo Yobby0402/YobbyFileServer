@@ -3,13 +3,13 @@ async function updateCraftAvailability() {
         const response = await fetch('/api/applications', { cache: 'no-store' });
         if (!response.ok) return;
         const status = await response.json();
-        const available = await Promise.all(status.applications.map(async ({ id, href }) => {
+        const available = await Promise.all(status.applications.map(async ({ id, href, hosted }) => {
             if (!href) return [id, null];
             try {
                 const ready = await fetch(new URL(`/readyz/${id}`, href), {
                     credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(1800),
                 });
-                return [id, ready.ok ? href : null];
+                return [id, ready.ok ? (hosted || href) : null];
             } catch {
                 return [id, null];
             }

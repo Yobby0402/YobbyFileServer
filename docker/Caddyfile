@@ -5,6 +5,13 @@
 
 {$YFS_CRAFT_HOST} {
     tls internal
+    handle_path /yfs-pdfcraft/* {
+        header X-YFS-Origin "https://{$YFS_HOST}:{$YFS_TLS_PORT}"
+        header X-Content-Type-Options nosniff
+        header Cache-Control no-store
+        root * /srv/yfs-pdfcraft
+        file_server
+    }
     @readiness path /readyz/*
     header @readiness Access-Control-Allow-Origin "*"
     reverse_proxy craft:8080

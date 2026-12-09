@@ -11,6 +11,7 @@ services:
     environment:
       YFS_SECRET_KEY: ${YFS_SECRET_KEY:?set a persistent random secret}
       YFS_VOICE_NOTES_SERVICE_URL: http://speech-service:8899/transcribe-long
+      YFS_CRAFT_SHARE_DIR: ${YFS_CRAFT_SHARE_DIR:-}
       YFS_CRAFT_INTERNAL_URL: http://craft:8080
       YFS_CRAFT_PUBLIC_URL: https://${YFS_CRAFT_HOST:-craft.localhost}:${YFS_TLS_PORT:-8443}
     volumes:
@@ -36,10 +37,12 @@ services:
     environment:
       YFS_HOST: ${YFS_HOST:-yfs.localhost}
       YFS_CRAFT_HOST: ${YFS_CRAFT_HOST:-craft.localhost}
+      YFS_TLS_PORT: ${YFS_TLS_PORT:-8443}
     ports:
       - "${YFS_BIND_IP:-127.0.0.1}:${YFS_TLS_PORT:-8443}:443"
     volumes:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./docker/pdfcraft-host:/srv/yfs-pdfcraft:ro
       - gateway-data:/data
       - gateway-config:/config
 

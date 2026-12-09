@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>保存到 YFS 共享盘</title>
+<main data-craft-origin="{{ craft_origin }}" style="max-width:28rem;margin:2rem auto;padding:0 1rem;font:1rem system-ui">
+  <h1>保存到 YFS 共享盘</h1>
+  <p id="directory"></p>
+  <button id="up" type="button" disabled>上一级</button>
+  <ul id="folders"></ul>
+  <form>
+    <label>文件名 <input id="filename" required></label>
+    <button id="submit" disabled>保存</button>
+  </form>
+  <p id="status" role="status"></p>
+</main>
+<script type="module" src="{{ url_for('static', filename='js/craft_share_save.js') }}"></script>
+</html>

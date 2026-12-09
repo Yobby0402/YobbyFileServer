@@ -63,4 +63,9 @@ def register_application_status(app, is_logged_in):
             if not probing and monotonic() >= next_probe:
                 probing = True
                 Thread(target=refresh, daemon=True).start()
-            return jsonify(refreshing=probing, applications=[{'id': key, 'href': links.get(key)} for key in CRAFT_APPS])
+            apps = [{'id': key, 'href': links.get(key)} for key in CRAFT_APPS]
+            if app.config.get('CRAFT_SHARE_DIR') and links.get('pdfcraft'):
+                next(item for item in apps if item['id'] == 'pdfcraft')['hosted'] = (
+                    links['pdfcraft'].removesuffix('/pdfcraft/') + '/yfs-pdfcraft/'
+                )
+            return jsonify(refreshing=probing, applications=apps)

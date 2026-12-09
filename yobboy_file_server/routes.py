@@ -1132,6 +1132,8 @@ def init_app(app):
         from .application_status import register_application_status
         register_server_settings(app, is_logged_in)
         register_application_status(app, is_logged_in)
+        from .craft_share import register_craft_share
+        register_craft_share(app, is_logged_in)
     else:
         register_external_mcp(app)
 

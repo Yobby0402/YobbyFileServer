@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PdfCraft</title>
+<link rel="stylesheet" href="host.css">
+<p id="status" role="status">正在连接 PdfCraft…</p>
+<iframe id="editor" title="PdfCraft 编辑器" hidden></iframe>
+<dialog id="save">
+  <h2>保存 PDF</h2>
+  <p id="filename"></p>
+  <button id="shared">保存到 YFS 共享盘</button>
+  <button id="local">下载到本机</button>
+  <button id="cancel">取消</button>
+  <p id="result" role="status"></p>
+</dialog>
+<script type="module" src="host.js"></script>
+</html>
