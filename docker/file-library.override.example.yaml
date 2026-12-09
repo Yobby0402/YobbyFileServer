@@ -1,0 +1,31 @@
+# Copy outside this repository and replace the example names with reviewed mounts.
+# The root bind must be an empty staging tree containing only mount placeholders.
+services:
+  yfs:
+    environment:
+      YFS_FILE_LIBRARY_POLICY: /run/yfs-file-library.json
+      YFS_CRAFT_SHARE_DIR: Shared/Craft
+    volumes:
+      - type: bind
+        source: ${YFS_LIBRARY_STAGE:?set the empty library staging directory}
+        target: /workspace
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${YFS_LIBRARY_SHARED:?set the approved shared directory}
+        target: /workspace/Shared
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${YFS_LIBRARY_EXAMPLE_FILE:?set the approved standalone file}
+        target: /workspace/Example.txt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${YFS_LIBRARY_POLICY_FILE:?set the private file-library policy JSON path}
+        target: /run/yfs-file-library.json
+        read_only: true
+        bind:
+          create_host_path: false

@@ -67,7 +67,7 @@
         const iframe = document.getElementById('drawio-iframe');
         
         // lightbox模式：只读预览，使用URL hash传递内容
-        let iframeSrc = '/drawio?offline=1&stealth=1&local=1&lang=zh&lightbox=1&chrome=0&nav=1&edit=_blank';
+        let iframeSrc = '{{ url_for("static", filename="drawio/index.html") if shared else url_for("drawio") }}?offline=1&stealth=1&local=1&lang=zh&lightbox=1&chrome=0&nav=1&edit=_blank';
         
         // 如果有内容，使用URL hash传递（lightbox模式的标准做法）
         if (initialContent && initialContent.length > 0) {

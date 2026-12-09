@@ -500,6 +500,9 @@ def create_app(debug=False):
                           CRAFT_SHARE_DIR=os.environ.get('YFS_CRAFT_SHARE_DIR', ''),
                           CRAFT_INTERNAL_URL=os.environ.get('YFS_CRAFT_INTERNAL_URL', ''),
                           CRAFT_PUBLIC_URL=os.environ.get('YFS_CRAFT_PUBLIC_URL', '').rstrip('/'))
+        from .file_library import read_policy, validate_mounts
+        app.config['FILE_LIBRARY_POLICY'] = read_policy(os.environ.get('YFS_FILE_LIBRARY_POLICY'))
+        validate_mounts(app.config)
         from werkzeug.middleware.proxy_fix import ProxyFix
         app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1)
 

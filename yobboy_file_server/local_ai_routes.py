@@ -12,6 +12,7 @@ import os
 import re
 import time
 import uuid
+from pathlib import Path
 from typing import Any, Dict, Generator, List, Optional
 
 from flask import Response, current_app, jsonify, request, session, stream_with_context
@@ -20,6 +21,7 @@ from . import context_orchestrator
 from . import context_router
 from . import drawio_text_dsl
 from . import embedding_client
+from . import file_library
 from . import knowledge_store
 from . import local_ai_engine
 from . import local_mcp_bridge
@@ -1912,7 +1914,13 @@ def register_local_ai_routes(app) -> None:
         root = current_app.config.get("ROOT_DIR")
         if not root:
             return jsonify({"success": False, "error": "未设置根目录"}), 400
-        return jsonify({"success": True, "items": knowledge_store.list_scan_root_dirs(root)})
+        items = knowledge_store.list_scan_root_dirs(root)
+        if current_app.config.get('FILE_LIBRARY_POLICY') is not None:
+            directory = file_library.resolve(current_app.config, kind='directory')
+            allowed = {child.name for child in file_library.children(current_app.config, '', directory)
+                       if child.is_dir()}
+            items = [item for item in items if item['path'] in allowed]
+        return jsonify(success=True, items=items)
 
     @app.route("/api/knowledge/settings", methods=["PUT"])
     def knowledge_settings_put():
@@ -1940,7 +1948,10 @@ def register_local_ai_routes(app) -> None:
         path = str(request.args.get("path") or "").strip()
         if not root or not path:
             return jsonify({"success": False, "error": "参数无效"}), 400
-        if _use_mcp_bridge():
+        checked_path = None
+        if current_app.config.get('FILE_LIBRARY_POLICY') is not None:
+            checked_path = file_library.resolve(current_app.config, path, kind='file')
+        elif _use_mcp_bridge():
             mcp_res, mcp_meta = _mcp_call_with_meta("kb_preview_entry", {"path": path}, timeout_sec=8.0)
             if mcp_res and mcp_res.get("ok"):
                 data = mcp_res.get("data") or {}
@@ -1949,7 +1960,11 @@ def register_local_ai_routes(app) -> None:
                 err = (mcp_res.get("error") or {}).get("message") or "MCP 知识库预览失败"
                 return jsonify({"success": False, "error": err, "mcp": True, "mcp_call": mcp_meta}), 400
         try:
-            item = knowledge_store.preview_entry(root, path)
+            if checked_path is None:
+                item = knowledge_store.preview_entry(root, path)
+            else:
+                relative = checked_path.relative_to(Path(root).resolve()).as_posix()
+                item = knowledge_store.preview_file(checked_path, relative)
             return jsonify({"success": True, "item": item})
         except ValueError as e:
             return jsonify({"success": False, "error": str(e)}), 400

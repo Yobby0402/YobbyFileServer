@@ -14,6 +14,9 @@ from typing import Optional, Dict, List
 from .paths import project_base_dir
 
 
+SHARE_VISIT_ACTIONS = {'preview': 1, 'download': 2, 'embed': 4}
+
+
 class ShareLinkManager:
     """分享链接管理器"""
     
@@ -32,6 +35,7 @@ class ShareLinkManager:
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
         
+        cursor.execute('BEGIN IMMEDIATE')
         # 创建分享链接表
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS share_links (
@@ -45,10 +49,15 @@ class ShareLinkManager:
                 expire_time TEXT,
                 created_at TEXT NOT NULL,
                 created_by TEXT,
-                description TEXT
+                description TEXT,
+                library_id TEXT
             )
         ''')
         
+        columns = {column[1] for column in cursor.execute('PRAGMA table_info(share_links)')}
+        if 'library_id' not in columns:
+            cursor.execute('ALTER TABLE share_links ADD COLUMN library_id TEXT')
+
         # 创建访问记录表
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS share_visits (
@@ -57,10 +66,15 @@ class ShareLinkManager:
                 visit_ip TEXT,
                 visit_time TEXT NOT NULL,
                 user_agent TEXT,
+                used_actions INTEGER NOT NULL DEFAULT 0,
                 FOREIGN KEY (share_code) REFERENCES share_links(share_code)
             )
         ''')
         
+        columns = {column[1] for column in cursor.execute('PRAGMA table_info(share_visits)')}
+        if 'used_actions' not in columns:
+            cursor.execute('ALTER TABLE share_visits ADD COLUMN used_actions INTEGER NOT NULL DEFAULT 0')
+
         conn.commit()
         conn.close()
     
@@ -78,7 +92,8 @@ class ShareLinkManager:
                          expire_hours: Optional[int] = None,
                          max_visits: int = -1,
                          created_by: str = 'anonymous',
-                         description: str = '') -> Dict:
+                         description: str = '',
+                         library_id: Optional[str] = None) -> Dict:
         """
         创建分享链接
         
@@ -108,10 +123,10 @@ class ShareLinkManager:
         cursor.execute('''
             INSERT INTO share_links 
             (share_code, file_path, is_directory, password, max_visits, 
-             expire_time, created_at, created_by, description)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             expire_time, created_at, created_by, description, library_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', (share_code, file_path, 1 if is_directory else 0, password,
-              max_visits, expire_time, created_at, created_by, description))
+              max_visits, expire_time, created_at, created_by, description, library_id))
         
         conn.commit()
         conn.close()
@@ -141,7 +156,8 @@ class ShareLinkManager:
             return dict(row)
         return None
     
-    def verify_share_link(self, share_code: str, password: Optional[str] = None) -> Dict:
+    def verify_share_link(self, share_code: str, password: Optional[str] = None,
+                          *, admitted: bool = False) -> Dict:
         """
         验证分享链接是否有效
         
@@ -160,7 +176,7 @@ class ShareLinkManager:
                 return {'valid': False, 'reason': '分享链接已过期', 'data': None}
         
         # 检查访问次数
-        if link['max_visits'] > 0 and link['current_visits'] >= link['max_visits']:
+        if not admitted and link['max_visits'] > 0 and link['current_visits'] >= link['max_visits']:
             return {'valid': False, 'reason': '访问次数已达上限', 'data': None}
         
         # 检查密码
@@ -170,7 +186,7 @@ class ShareLinkManager:
         
         return {'valid': True, 'reason': '', 'data': link}
     
-    def record_visit(self, share_code: str, ip: str, user_agent: str = ''):
+    def record_visit(self, share_code: str, ip: str, user_agent: str = '') -> Optional[int]:
         """记录访问"""
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
@@ -179,18 +195,36 @@ class ShareLinkManager:
         cursor.execute('''
             UPDATE share_links 
             SET current_visits = current_visits + 1 
-            WHERE share_code = ?
+            WHERE share_code = ? AND (max_visits <= 0 OR current_visits < max_visits)
         ''', (share_code,))
-        
+        if cursor.rowcount != 1:
+            conn.close()
+            return None
+
         # 记录访问日志
         cursor.execute('''
             INSERT INTO share_visits (share_code, visit_ip, visit_time, user_agent)
             VALUES (?, ?, ?, ?)
         ''', (share_code, ip, datetime.now().isoformat(), user_agent))
         
+        visit_id = cursor.lastrowid
         conn.commit()
         conn.close()
-    
+        return visit_id
+
+    def claim_visit_action(self, share_code: str, visit_id: int, action: str) -> bool:
+        flag = SHARE_VISIT_ACTIONS[action]
+        conn = sqlite3.connect(self.db_path)
+        try:
+            cursor = conn.execute("""
+                UPDATE share_visits SET used_actions = used_actions | ?
+                WHERE id = ? AND share_code = ? AND (used_actions & ?) = 0
+            """, (flag, visit_id, share_code, flag))
+            conn.commit()
+            return cursor.rowcount == 1
+        finally:
+            conn.close()
+
     def delete_share_link(self, share_code: str) -> bool:
         """删除分享链接"""
         conn = sqlite3.connect(self.db_path)

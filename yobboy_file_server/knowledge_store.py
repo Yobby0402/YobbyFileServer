@@ -1481,6 +1481,11 @@ def preview_entry(root_dir: str, rel_path: str, *, max_chars: int = _DEFAULT_PRE
     full, rel = _resolve_under_root(root_n, rel_path)
     if not full or not os.path.isfile(full):
         raise ValueError("文件不存在")
+    return preview_file(full, rel, max_chars=max_chars)
+
+
+def preview_file(full, rel: str, *, max_chars: int = _DEFAULT_PREVIEW_MAX_CHARS) -> Dict[str, Any]:
+    """Render a preview from an already authorized file path."""
     if not _supported_file_ext(full):
         raise ValueError("仅支持预览 .md / .markdown / .txt")
     with open(full, "r", encoding="utf-8", errors="replace") as handle:

@@ -4,6 +4,7 @@ import hashlib
 import os
 from pathlib import Path
 import tempfile
+from . import file_library
 from .design_locks import file_commit_lock
 
 MAX_FILE_BYTES = 64 * 1024 * 1024
@@ -24,11 +25,14 @@ def library(config):
     if not raw or not Path(raw).is_dir():
         raise CadFileError('文件库不可用', 409)
     root = Path(raw).resolve()
-    identity = hashlib.sha256(os.path.normcase(str(root)).encode()).hexdigest()
+    key = os.path.normcase(str(root))
+    if config.get('FILE_LIBRARY_POLICY') is not None:
+        key += '\0' + config['FILE_LIBRARY_POLICY']['id']
+    identity = hashlib.sha256(key.encode()).hexdigest()
     return root, identity
 
 
-def resolve(root, relative, *, directory=False, extensions=OPEN_EXTENSIONS, allow_missing_parent=False):
+def _checked_name(relative, directory, extensions):
     if not isinstance(relative, str) or (not relative and not directory):
         raise CadFileError('请选择文件路径')
     parts = relative.split('/') if relative else []
@@ -37,6 +41,34 @@ def resolve(root, relative, *, directory=False, extensions=OPEN_EXTENSIONS, allo
                 or any(ord(char) < 32 or char in '\\:*?"<>|' for char in part)
                 or part.split('.')[0].upper() in RESERVED_NAMES):
             raise CadFileError('文件路径无效')
+    if not directory and Path(relative).suffix.lower() not in extensions:
+        raise CadFileError('不支持此文件类型')
+    return parts
+
+
+def resolve_library(config, relative, *, directory=False, extensions=OPEN_EXTENSIONS,
+                    write=False, missing=False, allow_missing_parent=False):
+    _checked_name(relative, directory, extensions)
+    path = file_library.resolve(config, relative, kind='directory' if directory else 'file',
+                                write=write, missing=missing)
+    if not directory and not allow_missing_parent and not path.parent.is_dir():
+        raise CadFileError('保存目录不存在', 404)
+    return path
+
+
+def library_directories(config, relative, directory):
+    for child in file_library.children(config, relative, directory):
+        if child.is_dir():
+            name = '/'.join(filter(None, (relative, child.name)))
+            try:
+                _checked_name(name, True, OPEN_EXTENSIONS)
+            except CadFileError:
+                continue
+            yield child.name
+
+
+def resolve(root, relative, *, directory=False, extensions=OPEN_EXTENSIONS, allow_missing_parent=False):
+    parts = _checked_name(relative, directory, extensions)
     path = root.joinpath(*parts)
     try:
         path.resolve().relative_to(root)
@@ -45,8 +77,6 @@ def resolve(root, relative, *, directory=False, extensions=OPEN_EXTENSIONS, allo
     if directory:
         if not path.is_dir():
             raise CadFileError('目录不存在', 404)
-    elif path.suffix.lower() not in extensions:
-        raise CadFileError('不支持此文件类型')
     elif not allow_missing_parent and not path.parent.is_dir():
         raise CadFileError('保存目录不存在', 404)
     elif path.exists() and not path.is_file():

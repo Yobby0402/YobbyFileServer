@@ -1192,6 +1192,7 @@
                                         <i class="fas fa-list"></i> 文件列表
                                     </h4>
                                 <div style="display: flex; gap: 10px; align-items: center;">
+                                    {% if library_writable %}
                                     <!-- 新建按钮下拉菜单 -->
                                     <div class="btn-group">
                                         <button type="button" class="btn btn-success btn-sm dropdown-toggle"
@@ -1223,6 +1224,7 @@
                                         <i class="fas fa-upload"></i> 上传
                                     </button>
 
+                                    {% endif %}
                                     <a class="btn btn-outline-success btn-sm" href="{{ url_for('pcb_assembly_workspace') }}"
                                         target="_blank" rel="noopener" style="white-space: nowrap;"
                                         title="打开 PCB 临时接收与简单装配工作区">
@@ -1825,7 +1827,7 @@
                                                class="btn btn-sm btn-primary" 
                                                target="_blank" 
                                                style="font-size: 0.9rem;">
-                                                ✏️ 编辑图表
+                                                ${data.writable ? '✏️ 编辑图表' : '另存到文件库'}
                                             </a>
                                         </div>
                                     `;
@@ -1835,7 +1837,7 @@
                                     const editableExts = ['md', 'markdown', 'txt', 'py', 'js', 'html', 'css', 'scss', 'less', 'json', 'xml', 'yaml', 'yml', 'php', 'java', 'c', 'cpp', 'cs', 'go', 'rb', 'sh', 'bat', 'sql', 'ts', 'tsx', 'jsx', 'ini', 'conf', 'cfg', 'log', 'rst', 'vue', 'rs', 'swift', 'kt'];
                                     const fileExt = filename.split('.').pop().toLowerCase();
 
-                                    if (editableExts.includes(fileExt)) {
+                                    if (data.writable && editableExts.includes(fileExt)) {
                                         previewTitle.innerHTML = `
                                         <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
                                             <span>文件预览: ${filename}</span>
@@ -2954,7 +2956,7 @@
                                                        class="btn btn-sm btn-primary" 
                                                        target="_blank" 
                                                        style="font-size: 0.9rem;">
-                                                        ✏️ 编辑图表
+                                                        ${data.writable ? '✏️ 编辑图表' : '另存到文件库'}
                                                     </a>
                                                 </div>
                                             `;
@@ -2963,7 +2965,7 @@
                                         // 处理可编辑文件
                                         const editableExts = ['md', 'markdown', 'txt', 'py', 'js', 'html', 'css', 'scss', 'less', 'json', 'xml', 'yaml', 'yml', 'php', 'java', 'c', 'cpp', 'cs', 'go', 'rb', 'sh', 'bat', 'sql', 'ts', 'tsx', 'jsx', 'ini', 'conf', 'cfg', 'log', 'rst', 'vue', 'rs', 'swift', 'kt'];
                                         const fileExt = filename.split('.').pop().toLowerCase();
-                                        if (editableExts.includes(fileExt)) {
+                                        if (data.writable && editableExts.includes(fileExt)) {
                                             previewTitle.innerHTML = `
                                                 <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
                                                     <span>文件预览: ${filename}</span>

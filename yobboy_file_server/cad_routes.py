@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from flask import jsonify, redirect, render_template, request, url_for
 
-from . import cad_files
+from . import cad_files, file_library
 
 
 def register_cad_routes(app, is_logged_in):
@@ -44,23 +44,15 @@ def register_cad_routes(app, is_logged_in):
     @app.get('/api/cad/library')
     def cad_library():
         authorize()
-        root, identity = cad_files.library(app.config)
+        _, identity = cad_files.library(app.config)
         relative = request.args.get('path', '')
-        directory = cad_files.resolve(root, relative, directory=True)
-        folders = []
+        directory = cad_files.resolve_library(app.config, relative, directory=True)
         try:
-            children = list(directory.iterdir())
+            folders = sorted(cad_files.library_directories(app.config, relative, directory))
         except OSError:
             raise cad_files.CadFileError('无法读取目录，请检查文件库权限', 403) from None
-        for child in children:
-            if child.is_dir():
-                name = f'{relative}/{child.name}' if relative else child.name
-                try:
-                    cad_files.resolve(root, name, directory=True)
-                    folders.append(child.name)
-                except cad_files.CadFileError:
-                    continue
-        response = jsonify(library=identity, path=relative, directories=sorted(folders))
+        response = jsonify(library=identity, path=relative, directories=folders,
+                           writable=file_library.writable(app.config, relative))
         response.headers['Cache-Control'] = 'no-store'
         return response
 
@@ -69,13 +61,16 @@ def register_cad_routes(app, is_logged_in):
         authorize()
         try:
             with save_lock:
-                root, identity = cad_files.library(app.config)
-                path = cad_files.resolve(root, request.args.get('path', ''))
+                _, identity = cad_files.library(app.config)
+                relative = request.args.get('path', '')
+                saving = request.method == 'PUT'
+                path = cad_files.resolve_library(app.config, relative, write=saving, missing=True)
                 if request.method == 'GET':
                     data, version = cad_files.read(path)
                     response = app.response_class(data, mimetype='application/octet-stream')
                     response.headers['X-CAD-Library'] = identity
                     response.headers['X-CAD-Version'] = version
+                    response.headers['X-CAD-Writable'] = '1' if file_library.writable(app.config, relative) else '0'
                     response.headers['Cache-Control'] = 'no-store'
                     response.headers['X-Content-Type-Options'] = 'nosniff'
                     return response

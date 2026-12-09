@@ -273,6 +273,12 @@
     
     <!-- 浮动工具栏 -->
     <div class="floating-toolbar">
+        {% if save_to_copy %}
+        <button id="save-copy-btn" class="toolbar-btn save-btn" type="button" title="另存到文件库"
+            onclick="if (isModified) saveFile(); else showFilenameModal(initialContent);"{% if not save_directories %} disabled{% endif %}>
+            💾 <span class="tooltip-text">另存到文件库</span>
+        </button>
+        {% endif %}
         <button id="upload-btn" class="toolbar-btn upload-btn" title="打开本地文件" style="background: linear-gradient(135deg, #fa709a 0%, #fee140 100%);">
             📂
             <span class="tooltip-text">打开本地文件</span>
@@ -294,6 +300,13 @@
     <div id="filename-modal" class="modal-overlay">
         <div class="modal-content">
             <h3>保存文件</h3>
+            {% if save_to_copy %}
+            <label>保存目录
+                <select id="save-directory">
+                    {% for directory in save_directories %}<option value="{{ directory }}">{{ directory }}</option>{% endfor %}
+                </select>
+            </label>
+            {% endif %}
             <input type="text" id="filename-input" placeholder="请输入文件名（自动添加.drawio）" />
             <div class="modal-buttons">
                 <button class="btn-secondary" onclick="closeFilenameModal()">取消</button>
@@ -621,7 +634,12 @@
                 }
                 
                 // 保存到当前目录
-                const uploadFilepath = currentDir ? currentDir + filename : filename;
+                if (!currentDir && document.getElementById('save-directory')) {
+                    showFilenameModal(xml);
+                    document.getElementById('filename-input').value = filename;
+                    return;
+                }
+                const uploadFilepath = currentDir + filename;
                 console.log('[DEBUG] 上传本地文件到:', uploadFilepath);
                 
                 // 保存到服务器
@@ -887,14 +905,17 @@
                 filename += '.drawio';
             }
             
-            // 保存到当前目录，如果没有当前目录则保存到根目录
-            const filepath = currentDir ? currentDir + filename : filename;
+            const selector = document.getElementById('save-directory');
+            if (selector && !selector.value && !currentDir) return;
+            const directory = currentDir || (selector ? selector.value + '/' : '');
+            const filepath = directory + filename;
             console.log('[DEBUG] 保存新文件到:', filepath);
             
             const content = window.pendingXml;
             closeFilenameModal();
             if (await saveToServer(filepath, content, true)) {
                 currentFilepath = filepath;  // Only an explicit first save may name the active document.
+                currentDir = filepath.slice(0, filepath.lastIndexOf('/') + 1);
                 isModified = false;
                 showSaveStatus('saved');
             }

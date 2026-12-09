@@ -20,6 +20,7 @@ export function saveDestination(suggestedName, initialDirectory = '') {
     const form = document.getElementById('save-form');
     const parent = document.getElementById('parent-directory');
     const cancel = document.getElementById('cancel-save');
+    const submit = form.querySelector('button[type=submit]');
     let current;
     let loading = false;
     let active = true;
@@ -30,6 +31,7 @@ export function saveDestination(suggestedName, initialDirectory = '') {
         const generation = ++request;
         loading = true;
         selector.disabled = true;
+        if (submit) submit.disabled = true;
         parent.disabled = true;
         try {
             const result = await library(path);
@@ -48,6 +50,7 @@ export function saveDestination(suggestedName, initialDirectory = '') {
             if (active && generation === request) {
                 loading = false;
                 selector.disabled = !current;
+                if (submit) submit.disabled = !current || current.writable === false;
                 parent.disabled = !current?.path;
             }
         }
@@ -66,7 +69,7 @@ export function saveDestination(suggestedName, initialDirectory = '') {
         dialog.oncancel = event => { event.preventDefault(); finish(null); };
         form.onsubmit = event => {
             event.preventDefault();
-            if (loading || !current) return;
+            if (loading || !current || current.writable === false) return;
             const filename = name.value.trim();
             if (!filename || /[\\/:]/.test(filename)) {
                 error.textContent = '请输入文件名，目录请在上方选择。';

@@ -6,7 +6,8 @@ from urllib.parse import urlsplit
 
 from flask import abort, jsonify, render_template, request
 
-from .cad_files import CadFileError, resolve
+from . import file_library
+from .cad_files import CadFileError, library_directories, resolve_library
 
 MAX_PDF_BYTES = 64 * 1024 * 1024
 
@@ -37,19 +38,12 @@ def register_craft_share(app, is_logged_in):
             return jsonify(error='YFS 共享盘未配置'), 503
         relative = request.args.get('path', '')
         try:
-            library = Path(app.config['ROOT_DIR']).resolve()
-            root = resolve(library, configured, directory=True)
-            if root.resolve() != root:
-                raise CadFileError('共享盘不能使用符号链接')
+            folder_path = '/'.join(filter(None, (configured, relative)))
+            resolve_library(app.config, configured, directory=True)
             if request.method == 'GET':
-                folder = resolve(root, relative, directory=True)
-                if folder.resolve() != folder:
-                    raise CadFileError('不支持符号链接目录')
-                return jsonify(directories=sorted(child.name for child in folder.iterdir()
-                                                  if child.is_dir() and not child.is_symlink()))
-            target = resolve(root, relative, extensions={'.pdf'})
-            if target.parent.resolve() != target.parent:
-                raise CadFileError('不支持符号链接目录')
+                folder = resolve_library(app.config, folder_path, directory=True)
+                return jsonify(directories=sorted(library_directories(app.config, folder_path, folder)))
+            target = resolve_library(app.config, folder_path, extensions={'.pdf'}, write=True, missing=True)
             if target.exists() or target.is_symlink():
                 return jsonify(error='同名文件已存在，请另存为'), 409
             if request.mimetype != 'application/pdf':
@@ -70,7 +64,7 @@ def register_craft_share(app, is_logged_in):
                         output.write(chunk)
                     output.flush()
                     os.fsync(output.fileno())
-                target = resolve(root, relative, extensions={'.pdf'})
+                target = resolve_library(app.config, folder_path, extensions={'.pdf'}, write=True, missing=True)
                 try:
                     if os.name == 'nt':
                         pending.rename(target)
@@ -81,7 +75,7 @@ def register_craft_share(app, is_logged_in):
             finally:
                 pending.unlink(missing_ok=True)
             return jsonify(path=f'{configured}/{relative}'), 201
-        except CadFileError as error:
+        except (CadFileError, file_library.LibraryError) as error:
             return jsonify(error=str(error)), error.status
         except OSError:
             return jsonify(error='无法访问共享盘，请检查服务器存储及权限'), 503

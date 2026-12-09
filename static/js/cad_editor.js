@@ -148,6 +148,7 @@ async function start() {
         const response = await checked(await fetch(`/api/cad/file?path=${encodeURIComponent(path)}`, { cache: 'no-store' }));
         root = response.headers.get('X-CAD-Library');
         version = response.headers.get('X-CAD-Version');
+        if (response.headers.get('X-CAD-Writable') === '0') needsDestination = true;
         const suffix = path.split('.').pop().toLowerCase();
         const input = api.hostFiles.writeFile(`input.${suffix}`, new Uint8Array(await response.arrayBuffer()));
         try { await api.execute('doc.open', { path: input }); }

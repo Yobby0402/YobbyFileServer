@@ -20,6 +20,7 @@ from markdown_it import MarkdownIt
 from mdit_py_plugins import tasklists, deflist, footnote
 from urllib.parse import quote # 导入 quote 用于编码文件名
 import posixpath # 用于处理 URL 路径
+from . import file_library, library_shares
 from .share_links import ShareLinkManager  # 导入分享链接管理器
 from .todo_manager import todo_manager
 from .todo_extended_manager import todo_extended_manager
@@ -639,34 +640,6 @@ def _is_path_under_root(root_path: str, candidate_path: str) -> bool:
     return os.path.normcase(common) == os.path.normcase(root_abs)
 
 
-def _resolve_upload_target_dir(root_path: str, browser_path: str) -> str:
-    """Resolve a browser-relative path into an existing upload target directory."""
-    if not root_path:
-        raise ValueError("文件根目录未配置")
-
-    root_abs = os.path.abspath(root_path)
-    raw_path = (browser_path or "").replace("\\", "/").strip()
-    if raw_path.startswith("//") or re.match(r"^[A-Za-z]:", raw_path):
-        raise PermissionError("无权访问该路径")
-
-    raw_path = raw_path.lstrip("/")
-    normalized = posixpath.normpath(raw_path) if raw_path else ""
-    if normalized in ("", "."):
-        target_dir = root_abs
-    elif normalized == ".." or normalized.startswith("../"):
-        raise PermissionError("无权访问该路径")
-    else:
-        target_dir = os.path.abspath(os.path.join(root_abs, *normalized.split("/")))
-
-    if not _is_path_under_root(root_abs, target_dir):
-        raise PermissionError("无权访问该路径")
-    if not os.path.exists(target_dir):
-        raise FileNotFoundError("上传目录不存在")
-    if not os.path.isdir(target_dir):
-        raise NotADirectoryError("上传目标不是目录")
-    return target_dir
-
-
 def _clean_upload_filename(filename: str) -> str:
     """Normalize a browser supplied filename while preserving non-ASCII names."""
     cleaned = unicodedata.normalize("NFC", filename or "")
@@ -727,8 +700,7 @@ def handle_upload_files_request():
             return jsonify({'success': False, 'error': '没有文件'}), 400
 
         path = request.form.get('path', '')
-        root_path = current_app.config['ROOT_DIR']
-        target_dir = _resolve_upload_target_dir(root_path, path)
+        target_dir = str(file_library.resolve(current_app.config, path, kind='directory', write=True))
 
         uploaded = []
         failed = []
@@ -776,8 +748,8 @@ def handle_upload_files_request():
             'failed': 0,
             'files': uploaded,
         })
-    except PermissionError as e:
-        return jsonify({'success': False, 'error': str(e)}), 403
+    except (PermissionError, file_library.LibraryError) as e:
+        return jsonify({'success': False, 'error': str(e)}), getattr(e, 'status', 403)
     except (FileNotFoundError, NotADirectoryError, ValueError) as e:
         return jsonify({'success': False, 'error': str(e)}), 400
     except RequestEntityTooLarge:
@@ -847,9 +819,9 @@ def get_serial_server_config(page_path=None):
     }
 
 # 创建markdown-it实例，支持多种扩展
-def create_markdown_parser():
+def create_markdown_parser(*, allow_html=True):
     """创建配置好的markdown-it解析器"""
-    md = MarkdownIt("default", {"breaks": True, "html": True})
+    md = MarkdownIt("default", {"breaks": True, "html": allow_html})
     
     # 启用内建规则以支持表格与删除线
     md.enable(["table", "strikethrough"]) 
@@ -863,6 +835,7 @@ def create_markdown_parser():
 
 # 全局markdown解析器实例
 markdown_parser = create_markdown_parser()
+share_markdown_parser = create_markdown_parser(allow_html=False)
 
 # 处理图片路径的函数
 def process_image_paths(content, current_file_path):
@@ -901,14 +874,15 @@ def process_image_paths(content, current_file_path):
     return img_pattern.sub(replace_img_path, content)
 
 # 渲染Markdown内容
-def render_markdown_content(content, filepath):
+def render_markdown_content(content, filepath, *, shared=False):
     """使用markdown-it-py渲染Markdown内容"""
     try:
         # 先处理图片路径
         processed_content = process_image_paths(content, filepath)
         
         # 使用markdown-it-py渲染
-        html_content = markdown_parser.render(processed_content)
+        parser = share_markdown_parser if shared else markdown_parser
+        html_content = parser.render(processed_content)
         
         return html_content
     except Exception as e:
@@ -1086,12 +1060,16 @@ def init_app(app):
     # Bind legacy route closures to this library; module-level helpers keep Flask's request-local proxy.
     current_app = app
 
+    @app.errorhandler(file_library.LibraryError)
+    def file_library_error(error):
+        return jsonify(success=False, error=str(error)), error.status
+
     @app.errorhandler(RequestEntityTooLarge)
     def handle_request_entity_too_large(error):
         return _upload_size_error_response()
     
     # 初始化分享链接管理器
-    share_manager = ShareLinkManager()
+    share_manager = ShareLinkManager(app.config.get('SHARE_DB_PATH'))
     app.config['SHARE_MANAGER'] = share_manager
 
     # 初始化 ToDo 管理器
@@ -2469,126 +2447,26 @@ def init_app(app):
         _todo_kb_rebuild_all_async()
         return jsonify({'success': True})
 
-    @app.route('/api/todo/v2/file_tree', methods=['GET'])
-    def todo_v2_file_tree():
-        """获取文件浏览器文件树（用于文件选择器）- 仅加载第一层，支持懒加载"""
-        if not has_todo_access():
-            return jsonify({'success': False, 'error': '未授权'}), 401
-
-        root_dir = current_app.config.get('ROOT_DIR')
-        if not root_dir or not os.path.exists(root_dir) or not os.path.isdir(root_dir):
-            return jsonify({'success': False, 'error': '共享文件夹未设置'}), 404
-
-        # 只加载第一层，不递归加载子目录（支持懒加载）
-        def build_tree_first_level(dir_path, rel_path=''):
-            """只构建第一层文件树"""
-            result = []
-            try:
-                items = os.listdir(dir_path)
-                items.sort(key=lambda x: (not os.path.isdir(os.path.join(dir_path, x)), x.lower()))
-                
-                for item in items:
-                    try:
-                        item_path = os.path.join(dir_path, item)
-                        item_rel_path = posixpath.join(rel_path, item) if rel_path else item
-                        
-                        node = {
-                            'name': item,
-                            'path': item_rel_path,
-                            'is_dir': os.path.isdir(item_path)
-                        }
-                        
-                        # 如果是目录，标记有子节点，但不加载内容（懒加载）
-                        if node['is_dir']:
-                            # 检查是否有子项
-                            try:
-                                sub_items = os.listdir(item_path)
-                                node['has_children'] = len(sub_items) > 0
-                                node['children'] = []  # 初始为空，点击展开时再加载
-                            except:
-                                node['has_children'] = False
-                                node['children'] = []
-                        
-                        result.append(node)
-                    except Exception as e:
-                        _routes_logger.warning("Error processing item %s in %s: %s", item, dir_path, e)
-                        continue
-            except Exception as e:
-                _routes_logger.warning("Error building tree for %s: %s", dir_path, e)
-            
-            return result
-
-        try:
-            tree = build_tree_first_level(root_dir)
-            return jsonify({'success': True, 'tree': tree})
-        except Exception as exc:
-            import traceback
-            traceback.print_exc()
-            return jsonify({'success': False, 'error': str(exc)}), 500
-    
-    @app.route('/api/todo/v2/file_tree/<path:folder_path>', methods=['GET'])
-    def todo_v2_file_tree_subfolder(folder_path):
-        """获取指定文件夹的子文件树（用于懒加载）"""
-        if not has_todo_access():
-            return jsonify({'success': False, 'error': '未授权'}), 401
-
-        root_dir = current_app.config.get('ROOT_DIR')
-        if not root_dir or not os.path.exists(root_dir) or not os.path.isdir(root_dir):
-            return jsonify({'success': False, 'error': '共享文件夹未设置'}), 404
-
-        # 构建完整路径
-        folder_full_path = os.path.join(root_dir, folder_path)
-        
-        # 安全检查：确保路径在root_dir内
-        if not os.path.abspath(folder_full_path).startswith(os.path.abspath(root_dir)):
-            return jsonify({'success': False, 'error': '路径不安全'}), 400
-        
-        if not os.path.exists(folder_full_path) or not os.path.isdir(folder_full_path):
-            return jsonify({'success': False, 'error': '文件夹不存在'}), 404
-
-        def build_tree_first_level(dir_path, rel_path=''):
-            """只构建第一层文件树"""
-            result = []
-            try:
-                items = os.listdir(dir_path)
-                items.sort(key=lambda x: (not os.path.isdir(os.path.join(dir_path, x)), x.lower()))
-                
-                for item in items:
-                    try:
-                        item_path = os.path.join(dir_path, item)
-                        item_rel_path = posixpath.join(rel_path, item) if rel_path else item
-                        
-                        node = {
-                            'name': item,
-                            'path': item_rel_path,
-                            'is_dir': os.path.isdir(item_path)
-                        }
-                        
-                        if node['is_dir']:
-                            try:
-                                sub_items = os.listdir(item_path)
-                                node['has_children'] = len(sub_items) > 0
-                                node['children'] = []
-                            except:
-                                node['has_children'] = False
-                                node['children'] = []
-                        
-                        result.append(node)
-                    except Exception as e:
-                        _routes_logger.warning("Error processing item %s in %s: %s", item, dir_path, e)
-                        continue
-            except Exception as e:
-                _routes_logger.warning("Error building tree for %s: %s", dir_path, e)
-            
-            return result
-
-        try:
-            tree = build_tree_first_level(folder_full_path, folder_path)
-            return jsonify({'success': True, 'tree': tree})
-        except Exception as exc:
-            import traceback
-            traceback.print_exc()
-            return jsonify({'success': False, 'error': str(exc)}), 500
+    @app.route('/api/todo/v2/file_tree')
+    @app.route('/api/todo/v2/file_tree/<path:folder_path>')
+    def todo_v2_file_tree(folder_path=''):
+        """List one level of the file library for the ToDo file picker."""
+        if not is_logged_in():
+            return jsonify(success=False, error='未授权'), 401
+        relative = '/'.join(file_library.parts(folder_path))
+        directory = file_library.resolve(current_app.config, relative, kind='directory')
+        tree = []
+        for item in file_library.children(current_app.config, relative, directory):
+            path = posixpath.join(relative, item.name)
+            node = {'name': item.name, 'path': path, 'is_dir': item.is_dir()}
+            if node['is_dir']:
+                try:
+                    node['has_children'] = next(file_library.children(current_app.config, path, item), None) is not None
+                except OSError:
+                    node['has_children'] = False
+                node['children'] = []
+            tree.append(node)
+        return jsonify(success=True, tree=sorted(tree, key=lambda item: (not item['is_dir'], item['name'].lower())))
 
     @app.route('/api/todo/v2/export/report', methods=['POST'])
     def todo_v2_export_report():
@@ -3966,39 +3844,19 @@ def init_app(app):
             # 如果没有设置根目录或根目录无效，重定向到设置页面
             return redirect(url_for('set_root'))
         
-        # 获取请求路径
-        path = request.args.get('path', '')
-        if path:
-            current_path = os.path.join(root_dir, path)
-        else:
-            current_path = root_dir
-        
-        # 安全检查：防止路径遍历
+        path = '/'.join(file_library.parts(request.args.get('path', '')))
+        current_path = file_library.resolve(current_app.config, path, kind='directory')
         try:
-            current_path = os.path.normpath(current_path)
-            if not current_path.startswith(os.path.normpath(root_dir)):
-                abort(404)
-        except Exception:
-            abort(404)
-        
-        # 检查路径是否存在且是目录
-        if not os.path.exists(current_path) or not os.path.isdir(current_path):
-            abort(404)
-        
-        # 获取目录内容
-        try:
-            items = os.listdir(current_path)
-        except Exception:
+            items = list(file_library.children(current_app.config, path, current_path))
+        except OSError:
             items = []
-        
-        # 分类文件和目录
         directories = []
         files = []
-        
-        for item in items:
-            item_path = os.path.join(current_path, item)
+
+        for item_path in items:
+            item = item_path.name
             item_rel_path = posixpath.join(path, item)
-            
+
             if os.path.isdir(item_path):
                 directories.append({
                     'name': item,
@@ -4025,7 +3883,7 @@ def init_app(app):
         # 构建面包屑导航
         path_parts = []
         current_dir = ''
-        for part in path.split(os.sep):
+        for part in path.split('/'):
             if part:
                 current_dir = posixpath.join(current_dir, part)
                 path_parts.append({
@@ -4033,20 +3891,16 @@ def init_app(app):
                     'path': current_dir
                 })
         
-        # 生成目录路径的上一级目录
-        parent_dir = os.path.dirname(current_path)
-        if parent_dir and parent_dir != root_dir:
-            parent_rel_path = posixpath.dirname(path)
-        else:
-            parent_rel_path = ''
-        
+        parent_rel_path = posixpath.dirname(path)
+
         # 加载收藏数据
         favorites_data = load_favorites()
         
         return render_template('index.html', 
                               directories=directories, 
                               files=files, 
-                              current_path=path, 
+                              current_path=path,
+                              library_writable=file_library.writable(current_app.config, path),
                               path_parts=path_parts,
                               parent_rel_path=parent_rel_path,
                               favorites_groups=favorites_data.get('groups', []))
@@ -4057,21 +3911,7 @@ def init_app(app):
         # 添加登录验证
         if 'logged_in' not in session:
             return redirect(url_for('login'))
-        root_dir = current_app.config.get('ROOT_DIR')
-        if not root_dir:
-            abort(404)
-
-        full_path = os.path.join(root_dir, filepath)
-
-        try:
-            full_path = os.path.normpath(full_path)
-            if not full_path.startswith(os.path.normpath(root_dir)):
-                abort(404)
-        except Exception:
-            abort(404)
-
-        if not os.path.exists(full_path) or os.path.isdir(full_path):
-            abort(404)
+        full_path = file_library.resolve(current_app.config, filepath, kind='file')
 
         filename = os.path.basename(full_path)
         _, ext = os.path.splitext(filename.lower())
@@ -4116,48 +3956,11 @@ def init_app(app):
         filepath = request.args.get('path', '')
         root = request.args.get('root', '')  # 支持root参数，用于Git仓库文件预览
         
+        if not is_logged_in():
+            return redirect(url_for('login'))
         if filepath:
-            # 如果有root参数，使用root作为基础路径（用于Git仓库文件）
-            if root:
-                try:
-                    if os.path.isabs(root):
-                        base_path = os.path.normpath(root)
-                    else:
-                        # 如果是相对路径，尝试使用Git工作目录
-                        git_workdir = current_app.config.get('GIT_WORKDIR', '')
-                        if git_workdir and os.path.exists(git_workdir):
-                            base_path = os.path.normpath(os.path.join(git_workdir, root))
-                        else:
-                            root_dir = current_app.config.get('ROOT_DIR')
-                            base_path = os.path.normpath(os.path.join(root_dir or os.getcwd(), root))
-                    
-                    full_path = os.path.normpath(os.path.join(base_path, filepath))
-                    # 验证路径安全性
-                    if not full_path.startswith(base_path):
-                        return render_template('view_file.html', filename=filepath, filepath=filepath, file_type='text', content="<p>无效的文件路径</p>", back_url=url_for('index'))
-                except Exception:
-                    return render_template('view_file.html', filename=filepath, filepath=filepath, file_type='text', content="<p>文件路径无效</p>", back_url=url_for('index'))
-            else:
-                # 不再重定向，直接处理文件预览逻辑
-                root_dir = current_app.config.get('ROOT_DIR')
-                if not root_dir:
-                    # 如果没有设置ROOT_DIR，尝试在当前目录查找
-                    full_path = os.path.join(os.getcwd(), filepath)
-                else:
-                    full_path = os.path.join(root_dir, filepath)
-                
-            try:
-                full_path = os.path.normpath(full_path)
-            except Exception:
-                return render_template('view_file.html', filename=filepath, filepath=filepath, file_type='text', content="<p>文件路径无效</p>", back_url=url_for('index'))
-
-            if not os.path.exists(full_path) or os.path.isdir(full_path):
-                # 尝试在当前目录直接查找
-                alt_path = os.path.join(os.getcwd(), filepath)
-                if os.path.exists(alt_path) and not os.path.isdir(alt_path):
-                    full_path = alt_path
-                else:
-                    return render_template('view_file.html', filename=filepath, filepath=filepath, file_type='text', content="<p>文件不存在</p>", back_url=url_for('index'))
+            full_path = (file_library.resolve_git(current_app.config, root, filepath) if root
+                         else file_library.resolve(current_app.config, filepath, kind='file'))
 
             filename = os.path.basename(full_path)
             _, ext = os.path.splitext(filename.lower())
@@ -4193,29 +3996,9 @@ def init_app(app):
     @app.route('/download/<path:filepath>')
     def download_file(filepath):
         """下载文件路由"""
-        root_dir = current_app.config.get('ROOT_DIR')
-        if not root_dir:
-            # 如果没有设置ROOT_DIR，尝试在当前目录查找
-            root_dir = os.getcwd()
-        
-        # 安全检查：防止路径遍历
-        try:
-            full_path = os.path.join(root_dir, filepath)
-            full_path = os.path.normpath(full_path)
-            if not full_path.startswith(os.path.normpath(root_dir)):
-                abort(404)
-        except Exception:
-            abort(404)
-        
-        if not os.path.exists(full_path) or os.path.isdir(full_path):
-            # 尝试直接在当前目录查找
-            alt_path = os.path.join(os.getcwd(), filepath)
-            if os.path.exists(alt_path) and not os.path.isdir(alt_path):
-                full_path = alt_path
-            else:
-                abort(404)
-        
-        # 获取文件所在目录和文件名
+        if not is_logged_in():
+            return redirect(url_for('login'))
+        full_path = file_library.resolve(current_app.config, filepath, kind='file')
         directory = os.path.dirname(full_path)
         filename = os.path.basename(full_path)
         
@@ -4225,29 +4008,9 @@ def init_app(app):
     @app.route('/preview/<path:filepath>')
     def preview_file(filepath):
         """预览文件路由（非下载）"""
-        root_dir = current_app.config.get('ROOT_DIR')
-        if not root_dir:
-            # 如果没有设置ROOT_DIR，尝试在当前目录查找
-            root_dir = os.getcwd()
-        
-        # 安全检查：防止路径遍历
-        try:
-            full_path = os.path.join(root_dir, filepath)
-            full_path = os.path.normpath(full_path)
-            if not full_path.startswith(os.path.normpath(root_dir)):
-                abort(404)
-        except Exception:
-            abort(404)
-        
-        if not os.path.exists(full_path) or os.path.isdir(full_path):
-            # 尝试直接在当前目录查找
-            alt_path = os.path.join(os.getcwd(), filepath)
-            if os.path.exists(alt_path) and not os.path.isdir(alt_path):
-                full_path = alt_path
-            else:
-                abort(404)
-        
-        # 获取文件所在目录和文件名
+        if not is_logged_in():
+            return redirect(url_for('login'))
+        full_path = file_library.resolve(current_app.config, filepath, kind='file')
         directory = os.path.dirname(full_path)
         filename = os.path.basename(full_path)
         
@@ -4490,29 +4253,8 @@ def init_app(app):
     
     def _resolve_dsn_file(filepath, git_root=''):
         """Resolve a DSN path from either the file root or a Git worktree."""
-        if git_root:
-            git_workdir = current_app.config.get('GIT_WORKDIR', '')
-            if not git_workdir:
-                abort(404)
-
-            if os.path.isabs(git_root):
-                base_path = os.path.normpath(git_root)
-            else:
-                base_path = os.path.normpath(os.path.join(git_workdir, git_root))
-
-            if not base_path.startswith(os.path.normpath(git_workdir)):
-                abort(404)
-        else:
-            base_path = current_app.config.get('ROOT_DIR')
-            if not base_path:
-                abort(404)
-            base_path = os.path.normpath(base_path)
-
-        full_path = os.path.normpath(os.path.join(base_path, filepath))
-        if not full_path.startswith(base_path):
-            abort(404)
-        if not os.path.exists(full_path) or os.path.isdir(full_path):
-            abort(404)
+        full_path = str(file_library.resolve_git(current_app.config, git_root, filepath) if git_root
+                        else file_library.resolve(current_app.config, filepath, kind='file'))
 
         _, ext = os.path.splitext(full_path.lower())
         if ext not in DSN_EXTENSIONS:
@@ -4546,11 +4288,14 @@ def init_app(app):
             return redirect(url_for('login'))
 
         try:
+            file_library.resolve(current_app.config, filepath, kind='file')
             normalized_path, full_path, ext = resolve_model_file(
                 current_app.config.get('ROOT_DIR', ''),
                 filepath,
                 MODEL_3D_EXTENSIONS,
             )
+        except file_library.LibraryError:
+            abort(404)
         except ModelFileError as exc:
             abort(exc.status_code)
 
@@ -4625,48 +4370,9 @@ def init_app(app):
         if not filepath:
             return jsonify({'error': '文件路径不能为空'}), 400
         
-        # 如果提供了Git仓库根路径，使用Git工作目录
-        if git_root:
-            git_workdir = current_app.config.get('GIT_WORKDIR', '')
-            if git_workdir:
-                # 构建完整路径
-                if os.path.isabs(git_root):
-                    repo_root = os.path.normpath(git_root)
-                else:
-                    repo_root = os.path.normpath(os.path.join(git_workdir, git_root))
-                
-                # 验证路径在Git工作目录内
-                git_workdir_norm = os.path.normpath(git_workdir)
-                if not repo_root.startswith(git_workdir_norm):
-                    return jsonify({'error': 'Git仓库路径不在工作目录内'}), 403
-                
-                # 构建文件完整路径
-                full_path = os.path.normpath(os.path.join(repo_root, filepath))
-                
-                # 再次验证路径安全性（防止路径遍历）
-                if not full_path.startswith(repo_root):
-                    return jsonify({'error': '访问被拒绝：路径遍历检测'}), 403
-            else:
-                return jsonify({'error': 'Git工作目录未设置'}), 400
-        else:
-            # 使用默认的ROOT_DIR
-            root_dir = current_app.config.get('ROOT_DIR')
-            if not root_dir:
-                # 如果没有设置ROOT_DIR，尝试在当前目录查找
-                root_dir = os.getcwd()
-            
-            # 安全检查：防止路径遍历
-            try:
-                full_path = os.path.join(root_dir, filepath)
-                full_path = os.path.normpath(full_path)
-                if not full_path.startswith(os.path.normpath(root_dir)):
-                    return jsonify({'error': '访问被拒绝'}), 403
-            except Exception:
-                return jsonify({'error': '路径解析错误'}), 400
-        
-        if not os.path.exists(full_path) or os.path.isdir(full_path):
-            return jsonify({'error': '文件不存在'}), 404
-        
+        full_path = str(file_library.resolve_git(current_app.config, git_root, filepath) if git_root
+                        else file_library.resolve(current_app.config, filepath, kind='file'))
+
         filename = os.path.basename(full_path)
         _, ext = os.path.splitext(filename.lower())
         file_type = 'unknown'
@@ -4826,7 +4532,8 @@ def init_app(app):
             'file_type': file_type,
             'content_html': content_html,
             'download_url': download_url,
-            'preview_url': preview_url
+            'preview_url': preview_url,
+            'writable': not git_root and file_library.writable(current_app.config, filepath)
         })
     
     # 用户认证相关路由
@@ -5551,18 +5258,10 @@ def init_app(app):
             # 不再使用不存在的error.html模板
             return make_response("文件路径不能为空", 400)
         
-        # 安全检查：验证文件路径
-        root_dir = current_app.config.get('ROOT_DIR')
-        full_path = os.path.join(root_dir, filepath.lstrip('/'))
-        
-        # 确保路径在根目录内
-        try:
-            full_path = os.path.normpath(full_path)
-            if not full_path.startswith(os.path.normpath(root_dir)):
-                return make_response("无效的文件路径", 400)
-        except Exception:
-            return make_response("无效的文件路径", 400)
-        
+        full_path = file_library.resolve(current_app.config, filepath, kind='file', missing=True)
+        if not file_library.writable(current_app.config, filepath):
+            return redirect(url_for('drawio_embed', filepath=filepath, readonly='1'))
+
         # 读取现有图表内容（如果存在）
         diagram_content = ''
         if os.path.exists(full_path):
@@ -5577,28 +5276,12 @@ def init_app(app):
     @app.route('/drawio_embed')
     def drawio_embed():
         """嵌入draw.io编辑器用于预览"""
-        # 注意：此路由用于分享链接预览，不需要登录检查
-        # 登录检查在分享链接路由中已完成
-        
-        filepath = request.args.get('filepath')
-        readonly = request.args.get('readonly', '0')  # 是否只读模式
-        
-        if not filepath:
-            return make_response("文件路径不能为空", 400)
-        
-        root_dir = current_app.config.get('ROOT_DIR')
-        if not root_dir:
-            root_dir = os.getcwd()
-        
-        # 安全检查
-        try:
-            full_path = os.path.join(root_dir, filepath)
-            full_path = os.path.normpath(full_path)
-            if not full_path.startswith(os.path.normpath(root_dir)):
-                return make_response("访问被拒绝", 403)
-        except Exception:
-            return make_response("路径解析错误", 400)
-        
+        if not is_logged_in():
+            return redirect(url_for('login'))
+        filepath = request.args.get('filepath', '')
+        readonly = request.args.get('readonly', '0')
+        full_path = file_library.resolve(current_app.config, filepath, kind='file')
+
         # 读取draw.io文件内容
         if os.path.exists(full_path) and not os.path.isdir(full_path):
             try:
@@ -5737,19 +5420,12 @@ def init_app(app):
         if not file_path:
             return jsonify({'error': '文件路径不能为空'}), 400
         
-        # 验证文件是否存在
-        root_dir = current_app.config.get('ROOT_DIR')
-        full_path = os.path.join(root_dir, file_path)
-        
-        try:
-            full_path = os.path.normpath(full_path)
-            if not full_path.startswith(os.path.normpath(root_dir)):
-                return jsonify({'error': '访问被拒绝'}), 403
-            if not os.path.exists(full_path):
-                return jsonify({'error': '文件不存在'}), 404
-        except Exception as e:
-            return jsonify({'error': f'路径验证失败: {e}'}), 400
-        
+        file_path = '/'.join(file_library.parts(file_path))
+        kind = 'directory' if is_directory else 'file'
+        if not file_path:
+            return jsonify(error='请选择要分享的文件或目录'), 400
+        file_library.resolve(current_app.config, file_path, kind=kind)
+
         # 创建分享链接
         try:
             share_manager = current_app.config['SHARE_MANAGER']
@@ -5760,7 +5436,8 @@ def init_app(app):
                 expire_hours=int(expire_hours) if expire_hours else None,
                 max_visits=int(max_visits) if max_visits else -1,
                 created_by=session.get('username', 'anonymous'),
-                description=description
+                description=description,
+                library_id=library_shares.library_id(current_app.config),
             )
             
             # 生成完整的分享链接URL
@@ -5775,47 +5452,28 @@ def init_app(app):
         except Exception as e:
             return jsonify({'error': f'创建分享链接失败: {e}'}), 500
     
+    @app.after_request
+    def prevent_file_cache(response):
+        if request.endpoint in {'share_view', 'share_preview', 'share_download', 'share_verify_password',
+                                'preview_file', 'download_file', 'drawio_embed', 'view_file_compat',
+                                'view_file', 'get_preview_content', 'get_file_content', 'dsn_content'}:
+            response.headers['Cache-Control'] = 'private, no-store'
+        return response
+
+    def share_target(share_code):
+        link = share_manager.get_share_link(share_code)
+        full_path, relative = library_shares.target(current_app.config, link)
+        return link, str(full_path), relative
+
     @app.route('/share/<share_code>')
     def share_view(share_code):
-        """访问分享链接"""
-        share_manager = current_app.config['SHARE_MANAGER']
-        
-        # 检查是否需要密码
-        link = share_manager.get_share_link(share_code)
-        if not link:
-            return render_template('share_error.html', 
-                                 error='分享链接不存在或已被删除'), 404
-        
-        # 如果需要密码且未验证，显示密码输入页面
-        if link['password'] and not session.get(f'share_verified_{share_code}'):
+        link_data, full_path, relative = share_target(share_code)
+        if link_data['password'] and not library_shares.verified(current_app.config, share_code, relative):
             return render_template('share_password.html', share_code=share_code)
-        
-        # 验证分享链接
-        result = share_manager.verify_share_link(share_code)
-        if not result['valid']:
-            return render_template('share_error.html', error=result['reason']), 403
-        
-        # 记录访问
-        client_ip = request.environ.get('REMOTE_ADDR', 'unknown')
-        user_agent = request.headers.get('User-Agent', '')
-        share_manager.record_visit(share_code, client_ip, user_agent)
-        
-        # 获取文件信息
-        link_data = result['data']
-        root_dir = current_app.config.get('ROOT_DIR')
-        full_path = os.path.join(root_dir, link_data['file_path'])
-        
-        # 安全检查
-        try:
-            full_path = os.path.normpath(full_path)
-            if not full_path.startswith(os.path.normpath(root_dir)):
-                return render_template('share_error.html', error='访问被拒绝'), 403
-        except Exception:
-            return render_template('share_error.html', error='路径解析错误'), 400
-        
-        if not os.path.exists(full_path):
-            return render_template('share_error.html', error='文件不存在'), 404
-        
+        error = library_shares.admit(share_manager, current_app.config, link_data, relative, 'landing')
+        if error:
+            return render_template('share_error.html', error=error), 403
+
         filename = os.path.basename(full_path)
         _, ext = os.path.splitext(filename.lower())
         preview_kind = 'unsupported'
@@ -5850,52 +5508,23 @@ def init_app(app):
     @app.route('/share/<share_code>/verify', methods=['POST'])
     def share_verify_password(share_code):
         """验证分享链接密码"""
-        data = request.get_json()
-        password = data.get('password', '')
-        
-        share_manager = current_app.config['SHARE_MANAGER']
-        result = share_manager.verify_share_link(share_code, password)
-        
+        _, _, relative = share_target(share_code)
+        data = request.get_json(silent=True) or {}
+        result = share_manager.verify_share_link(share_code, data.get('password', ''))
         if result['valid']:
-            # 标记为已验证
-            session[f'share_verified_{share_code}'] = True
-            return jsonify({'success': True, 'message': '验证成功'})
-        else:
-            return jsonify({'success': False, 'message': result['reason']}), 403
-    
+            library_shares.mark_verified(current_app.config, share_code, relative)
+            return jsonify(success=True, message='验证成功')
+        return jsonify(success=False, message=result['reason']), 403
+
     @app.route('/share/<share_code>/download')
     def share_download(share_code):
         """下载分享的文件"""
-        share_manager = current_app.config['SHARE_MANAGER']
-        
-        # 检查是否已验证密码
-        link = share_manager.get_share_link(share_code)
-        if not link:
+        link_data, full_path, relative = share_target(share_code)
+        if link_data['is_directory']:
             abort(404)
-        
-        if link['password'] and not session.get(f'share_verified_{share_code}'):
+        if library_shares.admit(share_manager, current_app.config, link_data, relative, 'download'):
             abort(403)
-        
-        # 验证分享链接
-        result = share_manager.verify_share_link(share_code)
-        if not result['valid']:
-            abort(403)
-        
-        # 获取文件
-        link_data = result['data']
-        root_dir = current_app.config.get('ROOT_DIR')
-        full_path = os.path.join(root_dir, link_data['file_path'])
-        
-        try:
-            full_path = os.path.normpath(full_path)
-            if not full_path.startswith(os.path.normpath(root_dir)):
-                abort(403)
-        except Exception:
-            abort(400)
-        
-        if not os.path.exists(full_path) or os.path.isdir(full_path):
-            abort(404)
-        
+
         directory = os.path.dirname(full_path)
         filename = os.path.basename(full_path)
         
@@ -5904,64 +5533,32 @@ def init_app(app):
     @app.route('/share/<share_code>/preview')
     def share_preview(share_code):
         """预览分享的文件"""
-        share_manager = current_app.config['SHARE_MANAGER']
-        
-        # 检查是否已验证密码
-        link = share_manager.get_share_link(share_code)
-        if not link:
+        link_data, full_path, relative = share_target(share_code)
+        if link_data['is_directory']:
             abort(404)
-        
-        if link['password'] and not session.get(f'share_verified_{share_code}'):
-            abort(403)
-        
-        # 验证分享链接
-        result = share_manager.verify_share_link(share_code)
-        if not result['valid']:
-            abort(403)
-        
-        # 获取文件
-        link_data = result['data']
-        root_dir = current_app.config.get('ROOT_DIR')
-        full_path = os.path.join(root_dir, link_data['file_path'])
-        
-        try:
-            full_path = os.path.normpath(full_path)
-            if not full_path.startswith(os.path.normpath(root_dir)):
-                abort(403)
-        except Exception:
-            abort(400)
-        
-        if not os.path.exists(full_path) or os.path.isdir(full_path):
-            abort(404)
-        
-        directory = os.path.dirname(full_path)
-        filename = os.path.basename(full_path)
-        
-        # 根据文件扩展名设置MIME类型或渲染预览页面
+        directory, filename = os.path.split(full_path)
         _, ext = os.path.splitext(filename.lower())
-        
+        embedded = ext in DRAWIO_EXTENSIONS
+        action = 'embed' if embedded and request.args.get('embed') == '1' else 'preview'
+        if library_shares.admit(share_manager, current_app.config, link_data, relative, action,
+                                embedded_preview=embedded,
+                                ranged_preview=ext == '.pdf' or ext in VIDEO_EXTENSIONS or ext in AUDIO_EXTENSIONS):
+            abort(403)
+
         # 对于drawio文件，返回预览页面而不是文件本身
         if ext in DRAWIO_EXTENSIONS:
-            # 读取drawio文件内容
-            try:
-                with open(full_path, 'r', encoding='utf-8') as f:
-                    diagram_content = f.read()
-            except Exception as e:
-                diagram_content = ''
-            
-            # 返回drawio预览页面
-            return render_template('share_drawio_preview.html',
-                                 share_code=share_code,
-                                 filename=filename,
-                                 diagram_content=diagram_content,
-                                 file_path=link_data['file_path'])
-        
+            if request.args.get('embed') == '1':
+                with open(full_path, 'r', encoding='utf-8') as diagram:
+                    return render_template('drawio_embed.html', filepath=filename, diagram_content=diagram.read(),
+                                           readonly=True, shared=True)
+            return render_template('share_drawio_preview.html', share_code=share_code, filename=filename)
+
         # 对于Markdown文件，返回渲染后的HTML
         elif ext in MARKDOWN_EXTENSIONS:
             try:
                 with open(full_path, 'r', encoding='utf-8') as f:
                     markdown_content = f.read()
-                html_content = render_markdown_content(markdown_content, link_data['file_path'])
+                html_content = render_markdown_content(markdown_content, relative, shared=True)
             except Exception as e:
                 html_content = f'<p>读取文件时出错: {e}</p>'
             
@@ -6023,7 +5620,11 @@ def init_app(app):
             elif ext == '.amr':
                 mimetype = 'audio/amr'
         
-        return send_from_directory(directory, filename, as_attachment=False, mimetype=mimetype)
+        response = send_from_directory(directory, filename, as_attachment=False, mimetype=mimetype)
+        if mimetype in (None, 'image/svg+xml'):
+            response.headers['Content-Security-Policy'] = 'sandbox'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        return response
     
     @app.route('/manage_shares')
     def manage_shares():
@@ -6083,16 +5684,8 @@ def init_app(app):
         if not is_logged_in():
             return jsonify({'success': False, 'error': '未登录'}), 401
         
-        root_path = current_app.config['ROOT_DIR']
-        full_path = os.path.join(root_path, filepath)
-        
-        # 安全检查
-        if not os.path.abspath(full_path).startswith(os.path.abspath(root_path)):
-            abort(403)
-        
-        if not os.path.exists(full_path) or not os.path.isfile(full_path):
-            abort(404)
-        
+        full_path = file_library.resolve(current_app.config, filepath, kind='file')
+
         try:
             # 尝试以UTF-8读取
             with open(full_path, 'r', encoding='utf-8') as f:
@@ -6128,71 +5721,8 @@ def init_app(app):
             return jsonify({'success': False, 'error': 'Git仓库根路径不能为空'}), 400
         
         # 处理Git仓库路径
-        git_workdir = current_app.config.get('GIT_WORKDIR', '')
-        if not git_workdir:
-            log_message("错误: Git工作目录未设置", 'ERROR')
-            return jsonify({'success': False, 'error': 'Git工作目录未设置'}), 400
-        
-        # 标准化路径（统一使用正斜杠，避免\t等转义字符问题）
-        # 先替换反斜杠为正斜杠，避免\t被解释为制表符
-        git_root_normalized = git_root.replace('\\', '/')
-        filepath_normalized = filepath.replace('\\', '/')
-        
-        log_message(f"标准化后的路径: git_root={git_root_normalized}, filepath={filepath_normalized}")
-        
-        # 处理git_root路径
-        if git_root_normalized.startswith('/') or (len(git_root_normalized) > 1 and git_root_normalized[1] == ':'):
-            # 绝对路径（Unix风格或Windows风格）
-            # Windows路径如 F:/Work/GitDict/test
-            if git_root_normalized[1] == ':':
-                # Windows绝对路径，转换为系统路径格式
-                repo_root = os.path.normpath(git_root_normalized.replace('/', '\\'))
-            else:
-                # Unix绝对路径
-                repo_root = os.path.normpath(git_root_normalized)
-        else:
-            # 相对路径，相对于Git工作目录
-            repo_root = os.path.normpath(os.path.join(git_workdir, git_root_normalized.replace('/', os.sep)))
-        
-        git_workdir_norm = os.path.normpath(git_workdir)
-        if not repo_root.startswith(git_workdir_norm):
-            log_message(f"错误: Git仓库路径不在工作目录内: {repo_root} (工作目录: {git_workdir_norm})", 'ERROR')
-            return jsonify({'success': False, 'error': f'Git仓库路径不在工作目录内: {repo_root}'}), 403
-        
-        # 构建完整文件路径
-        # filepath可能是相对路径（相对于仓库根）
-        if filepath_normalized.startswith('/') or (len(filepath_normalized) > 1 and filepath_normalized[1] == ':'):
-            # 绝对路径
-            if filepath_normalized[1] == ':':
-                # Windows绝对路径
-                filepath_norm = os.path.normpath(filepath_normalized.replace('/', '\\'))
-            else:
-                # Unix绝对路径
-                filepath_norm = os.path.normpath(filepath_normalized)
-            
-            if not filepath_norm.startswith(repo_root):
-                log_message(f"错误: 文件路径不在仓库内: {filepath_norm} (仓库: {repo_root})", 'ERROR')
-                return jsonify({'success': False, 'error': '访问被拒绝：文件路径不在仓库内'}), 403
-            full_path = filepath_norm
-        else:
-            # 相对路径，相对于仓库根
-            full_path = os.path.normpath(os.path.join(repo_root, filepath_normalized.replace('/', os.sep)))
-        
-        # 再次验证路径在仓库内（防止路径遍历）
-        if not full_path.startswith(repo_root):
-            log_message(f"错误: 路径遍历检测失败: {full_path} (仓库根: {repo_root})", 'ERROR')
-            return jsonify({'success': False, 'error': '访问被拒绝：路径遍历检测'}), 403
-        
-        log_message(f"解析后的文件路径: {full_path}")
-        
-        if not os.path.exists(full_path):
-            log_message(f"错误: 文件不存在: {full_path}", 'ERROR')
-            return jsonify({'success': False, 'error': f'文件不存在: {full_path}'}), 404
-        
-        if not os.path.isfile(full_path):
-            log_message(f"错误: 路径不是文件: {full_path}", 'ERROR')
-            return jsonify({'success': False, 'error': f'路径不是文件: {full_path}'}), 400
-        
+        full_path = file_library.resolve_git(current_app.config, git_root, filepath, write=False)
+
         try:
             # 尝试以UTF-8读取
             with open(full_path, 'r', encoding='utf-8') as f:
@@ -6235,64 +5765,8 @@ def init_app(app):
             return jsonify({'success': False, 'error': '文件内容不能为空'}), 400
         
         # 处理Git仓库路径
-        git_workdir = current_app.config.get('GIT_WORKDIR', '')
-        if not git_workdir:
-            return jsonify({'success': False, 'error': 'Git工作目录未设置'}), 400
-        
-        # 标准化路径（统一使用正斜杠，避免\t等转义字符问题）
-        git_root_normalized = git_root.replace('\\', '/')
-        filepath_normalized = filepath.replace('\\', '/')
-        
-        log_message(f"标准化后的路径: git_root={git_root_normalized}, filepath={filepath_normalized}")
-        
-        # 处理git_root路径
-        if git_root_normalized.startswith('/') or (len(git_root_normalized) > 1 and git_root_normalized[1] == ':'):
-            # 绝对路径
-            if git_root_normalized[1] == ':':
-                # Windows绝对路径
-                repo_root = os.path.normpath(git_root_normalized.replace('/', '\\'))
-            else:
-                # Unix绝对路径
-                repo_root = os.path.normpath(git_root_normalized)
-        else:
-            # 相对路径
-            repo_root = os.path.normpath(os.path.join(git_workdir, git_root_normalized.replace('/', os.sep)))
-        
-        git_workdir_norm = os.path.normpath(git_workdir)
-        if not repo_root.startswith(git_workdir_norm):
-            log_message(f"错误: Git仓库路径不在工作目录内: {repo_root} (工作目录: {git_workdir_norm})", 'ERROR')
-            return jsonify({'success': False, 'error': f'Git仓库路径不在工作目录内: {repo_root}'}), 403
-        
-        # 构建完整文件路径
-        if filepath_normalized.startswith('/') or (len(filepath_normalized) > 1 and filepath_normalized[1] == ':'):
-            # 绝对路径
-            if filepath_normalized[1] == ':':
-                full_path = os.path.normpath(filepath_normalized.replace('/', '\\'))
-            else:
-                full_path = os.path.normpath(filepath_normalized)
-            
-            if not full_path.startswith(repo_root):
-                log_message(f"错误: 文件路径不在仓库内: {full_path} (仓库: {repo_root})", 'ERROR')
-                return jsonify({'success': False, 'error': '访问被拒绝：文件路径不在仓库内'}), 403
-        else:
-            # 相对路径
-            full_path = os.path.normpath(os.path.join(repo_root, filepath_normalized.replace('/', os.sep)))
-        
-        # 再次验证路径在仓库内（防止路径遍历）
-        if not full_path.startswith(repo_root):
-            log_message(f"错误: 路径遍历检测失败: {full_path} (仓库根: {repo_root})", 'ERROR')
-            return jsonify({'success': False, 'error': '访问被拒绝：路径遍历检测'}), 403
-        
-        log_message(f"解析后的文件路径: {full_path}")
-        
-        if not os.path.exists(full_path):
-            log_message(f"错误: 文件不存在: {full_path}", 'ERROR')
-            return jsonify({'success': False, 'error': f'文件不存在: {full_path}'}), 404
-        
-        if not os.path.isfile(full_path):
-            log_message(f"错误: 路径不是文件: {full_path}", 'ERROR')
-            return jsonify({'success': False, 'error': f'路径不是文件: {full_path}'}), 400
-        
+        full_path = file_library.resolve_git(current_app.config, git_root, filepath, write=True)
+
         try:
             # 保存文件（使用UTF-8编码）
             with open(full_path, 'w', encoding='utf-8') as f:
@@ -6318,13 +5792,8 @@ def init_app(app):
             if content is None:
                 return jsonify({'success': False, 'error': '缺少文件内容'}), 400
             
-            root_path = current_app.config['ROOT_DIR']
-            full_path = os.path.join(root_path, filepath)
-            
-            # 安全检查：确保路径在允许的目录内
-            if not os.path.abspath(full_path).startswith(os.path.abspath(root_path)):
-                return jsonify({'success': False, 'error': '无权访问该路径'}), 403
-            
+            full_path = file_library.resolve(current_app.config, filepath, kind='file', write=True, missing=True)
+
             # 确保目录存在
             os.makedirs(os.path.dirname(full_path), exist_ok=True)
             
@@ -6334,6 +5803,8 @@ def init_app(app):
             
             return jsonify({'success': True, 'message': '保存成功'})
             
+        except file_library.LibraryError:
+            raise
         except Exception as e:
             return jsonify({'success': False, 'error': f'保存失败: {str(e)}'}), 500
     
@@ -6352,16 +5823,12 @@ def init_app(app):
             if not filename:
                 return jsonify({'success': False, 'error': '文件名不能为空'}), 400
             
-            root_path = current_app.config['ROOT_DIR']
-            if path:
-                full_path = os.path.join(root_path, path, filename)
-            else:
-                full_path = os.path.join(root_path, filename)
-            
-            # 安全检查
-            if not os.path.abspath(full_path).startswith(os.path.abspath(root_path)):
-                return jsonify({'success': False, 'error': '无权访问该路径'}), 403
-            
+            folder = '/'.join(file_library.parts(path))
+            if file_library.parts(filename) != [filename]:
+                raise file_library.LibraryError('名称无效', 403)
+            full_path = file_library.resolve(current_app.config, posixpath.join(folder, filename),
+                                             kind='file', write=True, missing=True)
+
             # 检查文件是否已存在
             if os.path.exists(full_path):
                 return jsonify({'success': False, 'error': '文件已存在'}), 400
@@ -6375,6 +5842,8 @@ def init_app(app):
             
             return jsonify({'success': True, 'message': '文件创建成功'})
             
+        except file_library.LibraryError:
+            raise
         except Exception as e:
             return jsonify({'success': False, 'error': f'创建失败: {str(e)}'}), 500
     
@@ -6392,16 +5861,12 @@ def init_app(app):
             if not foldername:
                 return jsonify({'success': False, 'error': '文件夹名称不能为空'}), 400
             
-            root_path = current_app.config['ROOT_DIR']
-            if path:
-                full_path = os.path.join(root_path, path, foldername)
-            else:
-                full_path = os.path.join(root_path, foldername)
-            
-            # 安全检查
-            if not os.path.abspath(full_path).startswith(os.path.abspath(root_path)):
-                return jsonify({'success': False, 'error': '无权访问该路径'}), 403
-            
+            folder = '/'.join(file_library.parts(path))
+            if file_library.parts(foldername) != [foldername]:
+                raise file_library.LibraryError('名称无效', 403)
+            full_path = file_library.resolve(current_app.config, posixpath.join(folder, foldername),
+                                             kind='directory', write=True, missing=True)
+
             # 检查文件夹是否已存在
             if os.path.exists(full_path):
                 return jsonify({'success': False, 'error': '文件夹已存在'}), 400
@@ -6411,6 +5876,8 @@ def init_app(app):
             
             return jsonify({'success': True, 'message': '文件夹创建成功'})
             
+        except file_library.LibraryError:
+            raise
         except Exception as e:
             return jsonify({'success': False, 'error': f'创建失败: {str(e)}'}), 500
     
