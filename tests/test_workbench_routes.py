@@ -62,3 +62,10 @@ def test_missing_bundle_is_explicit_and_does_not_replace_the_legacy_home(client,
     legacy = client.get("/")
     assert legacy.status_code == 200
     assert "选择一个工作区" in legacy.text
+
+
+def test_workbench_preserves_legacy_cad_outside_the_unified_hub(client):
+    client.post("/login", data={"password": "ui1234"}, headers={"Accept": "application/json"})
+    assert '<meta name="yfs-standalone-cad">' not in client.get("/workbench/").text
+    client.application.config['YFS_PRODUCTION'] = True
+    assert '<meta name="yfs-standalone-cad">' in client.get("/workbench/").text

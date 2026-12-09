@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Craft Hub</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app-hub/hub.css') }}">
+  <script defer src="{{ url_for('static', filename='app-hub/hub.js') }}"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a href="/" class="brand"><span aria-hidden="true" class="brand-mark">C</span> Craft Hub</a>
+    <div class="controls">
+      <div class="segments" role="group" aria-label="应用视图">
+        <button type="button" data-view="grid" aria-pressed="true">卡片</button>
+        <button type="button" data-view="list" aria-pressed="false">列表</button>
+      </div>
+      <label class="visually-hidden" for="theme">主题</label>
+      <select id="theme"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select>
+      <a class="admin" data-admin hidden>Craft 管理与更新</a>
+    </div>
+  </header>
+  <main>
+    <div class="toolbar">
+      <h1>应用</h1>
+      <span id="count" aria-live="polite"></span>
+      <label class="visually-hidden" for="search">搜索应用</label>
+      <input id="search" type="search" placeholder="搜索应用" autocomplete="off">
+    </div>
+    <ul id="apps" data-layout="grid">
+      {% for app in yfs_apps %}
+      {% set enabled = app.id != 'games' or games_enabled %}
+      <li class="app" data-id="{{ app.id }}" data-group="YFS" style="--accent: {{ app.color }}">
+        <div class="card-head"><span>YFS</span><span aria-hidden="true">{{ '%02d' | format(loop.index) }}</span></div>
+        <div class="identity"><h2>{{ app.name }}</h2>{% if app.tagline %}<p>{{ app.tagline }}</p>{% endif %}</div>
+        <div class="action"><a data-open data-yfs-url="{{ app.href }}"{% if enabled %} href="{{ app.href }}"{% else %} hidden{% endif %}>打开<span class="visually-hidden"> {{ app.name }}</span></a><span data-unavailable{% if enabled %} hidden{% endif %}>不可用</span></div>
+      </li>
+      {% endfor %}
+      {% for app in craft_apps %}
+      <li class="app" data-id="{{ app.id }}" data-group="Craft" style="--accent: {{ app.color | default('#456477', true) }}">
+        <div class="card-head"><span>CRAFT</span><span aria-hidden="true">{{ '%02d' | format(loop.index) }}</span></div>
+        <div class="identity"><h2>{{ app.name }}</h2><p>{{ app.tagline }}</p></div>
+        <div class="action"><span data-version hidden></span><a data-open hidden>打开<span class="visually-hidden"> {{ app.name }}</span></a><span data-unavailable>不可用</span></div>
+      </li>
+      {% endfor %}
+    </ul>
+    <p id="empty" hidden>没有匹配的应用</p>
+  </main>
+  <footer><a href="{{ url_for('static', filename='app-hub/credits.txt') }}">Craft 目录来源与许可</a></footer>
+</body>
+</html>

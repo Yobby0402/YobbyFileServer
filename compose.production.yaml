@@ -12,6 +12,7 @@ services:
       YFS_SECRET_KEY: ${YFS_SECRET_KEY:?set a persistent random secret}
       YFS_VOICE_NOTES_SERVICE_URL: http://speech-service:8899/transcribe-long
       YFS_CRAFT_SHARE_DIR: ${YFS_CRAFT_SHARE_DIR:-}
+      YFS_PUBLIC_URL: https://${YFS_HOST:-yfs.localhost}:${YFS_TLS_PORT:-8443}
       YFS_CRAFT_INTERNAL_URL: http://craft:8080
       YFS_CRAFT_PUBLIC_URL: https://${YFS_CRAFT_HOST:-craft.localhost}:${YFS_TLS_PORT:-8443}
     volumes:

@@ -1,6 +1,6 @@
 """Serve the independent workbench without changing legacy page addresses."""
 from pathlib import Path
-from flask import abort, redirect, request, send_from_directory, session, url_for
+from flask import abort, make_response, redirect, request, send_from_directory, session, url_for
 
 
 def _return_path(value):
@@ -16,9 +16,14 @@ def _return_path(value):
 def register_workbench_routes(app, is_logged_in):
     def page():
         directory = Path(app.static_folder) / "workbench"
-        if not (directory / "index.html").is_file():
+        index = directory / "index.html"
+        if not index.is_file():
             return "新版资源尚未构建，请在 modules/workbench 中运行 npm ci 和 npm run build。", 503
-        response = send_from_directory(directory, "index.html")
+        if app.config.get("YFS_PRODUCTION"):
+            html = index.read_text(encoding="utf-8")
+            response = make_response(html.replace('</head>', '<meta name="yfs-standalone-cad">\n</head>', 1))
+        else:
+            response = send_from_directory(directory, "index.html")
         response.headers["Cache-Control"] = "no-store"
         return response
 

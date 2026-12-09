@@ -32,7 +32,7 @@ def test_admin_can_disable_and_restore_game_and_cad_access(tmp_path):
     assert client.get('/api/games/manifest').status_code == 200
     assert client.get('/api/cad/library').status_code == 200
 
-    assert b'data-craft="photocraft" aria-disabled="true"' in client.get('/').data
+    assert b'data-id="photocraft" data-group="Craft"' in client.get('/').data
     assert all(app['href'] is None for app in client.get('/api/applications').json['applications'])
     assert client.get('/logout').status_code == 302
     with client.session_transaction() as session:

@@ -22,7 +22,7 @@
                         <p class="lock-subtitle">6 位口令输入后仅回显 Yobboy，真实密码不会被直接暴露。</p>
                     </div>
 
-                    <form method="post" id="lockLoginForm" action="{{ url_for('login') }}" novalidate>
+                    <form method="post" id="lockLoginForm" action="{{ login_url }}" novalidate>
                         <input
                             type="password"
                             id="lockPassword"
@@ -67,7 +67,7 @@
                             <p class="lock-subtitle">备用入口，密码规则同样固定为 6 位。</p>
                         </div>
 
-                        <form method="post" id="loginForm" action="{{ url_for('login') }}" novalidate>
+                        <form method="post" id="loginForm" action="{{ login_url }}" novalidate>
                             <div class="form-group">
                                 <label for="password" class="form-label">访问密码</label>
                                 <input
@@ -103,13 +103,13 @@
 
     <script>
         window.loginUiConfig = {
-            loginUrl: "{{ url_for('login') }}",
+            loginUrl: {{ login_url | tojson }},
             redirectUrl: "{{ url_for('index') }}",
             passwordLength: {{ password_length }},
             tetrisFlagKey: "yobboy_tetris_login_mode"
         };
         window.loginTetrisConfig = {
-            loginUrl: "{{ url_for('login') }}",
+            loginUrl: {{ login_url | tojson }},
             redirectUrl: "{{ url_for('index') }}",
             passwordMaxLength: {{ password_length }}
         };

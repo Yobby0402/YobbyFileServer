@@ -1,0 +1,4 @@
+The Craft catalog subset comes from storytold/craft-launcher, commit da456e1dd409ec575096c199b9ea7ec730fabf2c,
+as vendored by AurelioB/artcraft-web-launcher v0.6.1 (571b17b6f9665fe69d537fc511d6cc9f31ac4ce8).
+It retains the app order, identifiers, names, taglines and colors. See LICENSE-MIT, LICENSE-APACHE and NOTICE.
+The YFS Hub markup, styles and behavior are implemented in this repository; no application binaries or remote assets are loaded by the homepage.

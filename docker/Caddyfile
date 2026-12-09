@@ -5,6 +5,12 @@
 
 {$YFS_CRAFT_HOST} {
     tls internal
+    @hub path / /app-hub/state /static/app-hub/*
+    handle @hub {
+        reverse_proxy yfs:5001 {
+            header_up -Cookie
+        }
+    }
     handle_path /yfs-pdfcraft/* {
         header X-YFS-Origin "https://{$YFS_HOST}:{$YFS_TLS_PORT}"
         header X-Content-Type-Options nosniff

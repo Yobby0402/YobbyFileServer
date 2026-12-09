@@ -1342,7 +1342,7 @@
                                             item.name }}</a>
                                         {% endif %}
                                         <div class="file-actions">
-                                            {% if config.get('CAD_ENABLED', true) and ext in ['sc', 'step', 'stp'] %}
+                                            {% if not config.get('YFS_PRODUCTION') and config.get('CAD_ENABLED', true) and ext in ['sc', 'step', 'stp'] %}
                                             <a href="{{ url_for('cad_editor', path=item.path) }}" class="edit-btn"
                                                 target="_blank" rel="noopener" aria-label="编辑 {{ item.name }}"
                                                 title="编辑 {{ item.name }}"><i class="fas fa-edit"></i></a>

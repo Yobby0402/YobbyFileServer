@@ -1488,13 +1488,12 @@ def init_app(app):
     @app.route('/')
     def index():
         """首页，显示操作选择界面"""
-        # 添加登录验证
-        if 'logged_in' not in session:
+        if current_app.config.get('YFS_PRODUCTION'):
+            from .application_status import hub_home
+            return hub_home(current_app.config)
+        if not is_logged_in():
             return redirect(url_for('login'))
-        
-        from .application_status import CRAFT_APPS
-        cad_ready = os.path.isfile(os.path.join(app.static_folder, 'solidcraft', 'index.html'))
-        return render_template('choice.html', craft_apps=CRAFT_APPS, cad_ready=cad_ready)
+        return render_template('choice.html')
 
     @app.route('/todo/v2')
     def todo_v2_page():
@@ -4541,6 +4540,17 @@ def init_app(app):
     def login():
         """登录页面"""
         password_length = 6
+        selected = request.args.get('next')
+        if selected and current_app.config.get('YFS_PRODUCTION'):
+            from .application_status import LOGIN_TARGETS
+            if selected not in LOGIN_TARGETS:
+                selected = None
+        else:
+            selected = None
+        destination = selected or url_for('index')
+        login_url = url_for('login', next=selected)
+        if selected and request.method == 'GET' and is_logged_in():
+            return redirect(destination)
 
         def _login_response(*, ok: bool, error: Optional[str] = None):
             wants_json = (
@@ -4551,19 +4561,15 @@ def init_app(app):
             if wants_json:
                 payload = {
                     'ok': ok,
-                    'redirect': url_for('index') if ok else None,
+                    'redirect': destination if ok else None,
                     'error': error,
                     'password_length': password_length,
                 }
                 status_code = 200 if ok else 401
                 return jsonify(payload), status_code
             if ok:
-                return redirect(url_for('index'))
-            return render_template(
-                'login.html',
-                error=error,
-                password_length=password_length,
-            )
+                return redirect(destination)
+            return render_template('login.html', error=error, password_length=password_length, login_url=login_url)
 
         if request.method == 'POST':
             password = request.form.get('password', '')
@@ -4605,7 +4611,7 @@ def init_app(app):
             _routes_logger.warning('登录失败: 密码不匹配')
             return _login_response(ok=False, error='密码错误')
 
-        return render_template('login.html', password_length=password_length)
+        return render_template('login.html', password_length=password_length, login_url=login_url)
     
 
     
