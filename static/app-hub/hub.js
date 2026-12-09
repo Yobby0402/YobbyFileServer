@@ -10,17 +10,21 @@
   const theme = document.querySelector('#theme');
   const views = document.querySelectorAll('[data-view]');
 
-  function renderAvailability(container, url) {
+  const statusLabels = { installing: '安装中', not_installed: '待安装', failed: '安装失败' };
+
+  function renderAvailability(container, url, label = '不可用') {
     const link = container.querySelector('[data-open]');
     if (url) link.href = url;
     else link.removeAttribute('href');
     link.hidden = !url;
-    container.querySelector('[data-unavailable]').hidden = !!url;
+    const status = container.querySelector('[data-unavailable]');
+    status.textContent = label;
+    status.hidden = !!url;
   }
 
-  function available(card, url) {
-    renderAvailability(card, url);
-    if (currentCard === card) renderAvailability(details, url);
+  function available(card, url, label) {
+    renderAvailability(card, url, label);
+    if (currentCard === card) renderAvailability(details, url, label);
   }
 
   for (const card of cards) {
@@ -28,7 +32,8 @@
       details.style.cssText = card.style.cssText;
       details.replaceChildren(card.querySelector('template').content.cloneNode(true));
       currentCard = card;
-      renderAvailability(details, card.querySelector('[data-open]').getAttribute('href'));
+      renderAvailability(details, card.querySelector('[data-open]').getAttribute('href'),
+        card.querySelector('[data-unavailable]').textContent);
       details.querySelector('[data-close]').addEventListener('click', () => details.close());
       details.showModal();
     });
@@ -91,7 +96,7 @@
       const state = await response.json();
       for (const card of craft) {
         const app = state.craft[card.dataset.id];
-        available(card, app?.hosted || app?.href);
+        available(card, app?.hosted || app?.href, statusLabels[app?.state]);
         renderVersion(card, app);
       }
       available(games, state.games ? games.querySelector('[data-open]').dataset.yfsUrl : null);

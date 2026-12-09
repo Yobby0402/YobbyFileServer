@@ -53,6 +53,9 @@ def site(tmp_path):
                     and f'craft_csrf={upstream_csrf}' in self.headers.get('Cookie', '')
                     and self.headers.get('X-Craft-CSRF') == upstream_csrf
                     and self.path in ('/admin/api/apps/pdfcraft/disable', '/admin/api/apps/pdfcraft/enable')):
+                if state.get('busy'):
+                    self.reply(409, {'error': 'busy: enable photocraft'})
+                    return
                 action = self.path.rsplit('/', 1)[1]
                 state['actions'].append(action)
                 state['enabled'] = action == 'enable'
@@ -134,3 +137,22 @@ def test_craft_management_failure_does_not_lock_out_yfs_settings(site):
     page = client.get('/server-settings/craft')
     assert page.status_code == 503
     assert 'Craft 管理服务不可用' in page.text
+
+
+def test_craft_management_explains_busy_tool_and_keeps_the_list(site):
+    app, state = site
+    state['busy'] = True
+    client = app.test_client()
+    base = 'https://yfs.test:4298'
+    panel = '/server-settings/craft'
+    client.post('/login', base_url=base, data={'password': 'yfsA82'})
+    client.post('/server-settings', base_url=base,
+                data={'action': 'unlock', 'admin_password': 'yfs-admin-test'})
+    token = search(r'name="csrf" value="([^"]+)"', client.get(panel, base_url=base).text)[1]
+
+    response = client.post(f'{panel}/pdfcraft', base_url=base, headers={'Origin': base},
+                           data={'action': 'disable', 'csrf': token})
+    assert response.status_code == 409
+    assert 'Craft 正在启用 PhotoCraft' in response.text
+    assert '<h2>PdfCraft</h2>' in response.text
+    assert state['actions'] == []

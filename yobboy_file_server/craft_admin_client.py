@@ -87,5 +87,9 @@ def craft_admin_action(config, app, action, version):
             with error:
                 if error.code not in (400, 404, 409):
                     raise CraftUnavailable from None
-                return error.code
-        return 202
+                try:
+                    body = json.loads(error.read(1024))
+                except ValueError:
+                    body = None
+                return error.code, body.get('error') if isinstance(body, dict) else None
+        return 202, None

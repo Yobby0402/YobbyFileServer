@@ -1,4 +1,5 @@
 # Keep this aligned with the version-pinned Launcher app directory.
+# The Launcher installs missing tools on startup; saved admin switches override these defaults.
 [auth]
 methods = ["local"]
 apps = "signed-in"
@@ -11,71 +12,71 @@ feed_url = ""
 metadata_url = ""
 
 [apps.photocraft]
-enabled = false
+enabled = true
 auto_update = false
 
 [apps.vectorcraft]
-enabled = false
+enabled = true
 auto_update = false
 
 [apps.filmcraft]
-enabled = false
+enabled = true
 auto_update = false
 
 [apps.lightcraft]
-enabled = false
+enabled = true
 auto_update = false
 
 [apps.pdfcraft]
-enabled = false
+enabled = true
 auto_update = false
 
 [apps.effectcraft]
-enabled = false
+enabled = true
 auto_update = false
 
 [apps.designcraft]
-enabled = false
+enabled = true
 auto_update = false
 
 [apps.figcraft]
-enabled = false
+enabled = true
 auto_update = false
 
 [apps.wordcraft]
-enabled = false
+enabled = true
 auto_update = false
 
 [apps.soundcraft]
-enabled = false
+enabled = true
 auto_update = false
 
 [apps.deckcraft]
-enabled = false
+enabled = true
 auto_update = false
 
 [apps.cadcraft]
-enabled = false
+enabled = true
 auto_update = false
 
 [apps.gridcraft]
-enabled = false
+enabled = true
 auto_update = false
 
 [apps.texturecraft]
 name = "TextureCraft"
-enabled = false
+enabled = true
 auto_update = false
 
 [apps.materialcraft]
 name = "MaterialCraft"
-enabled = false
+enabled = true
 auto_update = false
 
 [apps.craft-anything]
-enabled = false
+enabled = true
 auto_update = false
 
 [apps.solidcraft]
-enabled = false
+enabled = true
 auto_update = false

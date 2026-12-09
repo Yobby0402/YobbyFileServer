@@ -68,8 +68,12 @@ def craft_state(config):
 
     known = {app['id'] for app in CRAFT_CATALOG}
     states = {}
+    pending = {}
     for app in apps:
         if not isinstance(app, dict) or not isinstance(app.get('id'), str) or app['id'] not in known:
+            continue
+        if app.get('enabled') is True and app.get('state') in ('installing', 'not_installed', 'failed'):
+            pending[app['id']] = {'state': app['state']}
             continue
         entry = app.get('url')
         version = app.get('active')
@@ -96,7 +100,7 @@ def craft_state(config):
 
         with ThreadPoolExecutor(max_workers=len(states)) as pool:
             states = {key: states[key] for key, ok in zip(states, pool.map(ready, states)) if ok}
-    return states
+    return {**pending, **states}
 
 
 def hub_home(config):

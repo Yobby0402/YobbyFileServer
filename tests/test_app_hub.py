@@ -82,6 +82,8 @@ def test_public_status_only_links_ready_apps_and_never_opens_a_tool(hub, monkeyp
             dict(id='solidcraft', url='solidcraft/', enabled=True, state='ready', active='1.0.0', released='2026-11-18T00:00:00Z'),
             dict(id='photocraft', url='/photocraft/', enabled=False, state='ready', active='1.0.0'),
             dict(id='wordcraft', url='/wordcraft/', enabled=True, state='installing', active=None),
+            dict(id='figcraft', url='/figcraft/', enabled=True, state='failed', active=None,
+                 error={'message': 'upstream-only diagnostic'}),
             dict(id='deckcraft', url='//outside.test/', enabled=True, state='ready', active='1.0.0'),
             dict(id='vectorcraft', url='vectorcraft/', enabled=True, state='ready', active='1.0.0')]
     with launcher(apps) as (address, calls):
@@ -90,7 +92,9 @@ def test_public_status_only_links_ready_apps_and_never_opens_a_tool(hub, monkeyp
         response = client.get('/app-hub/state')
         assert response.headers['Cache-Control'] == 'no-store'
         state = response.json
-        assert set(state['craft']) == {'pdfcraft', 'solidcraft'}
+        assert set(state['craft']) == {'pdfcraft', 'solidcraft', 'wordcraft', 'figcraft'}
+        assert state['craft']['wordcraft'] == {'state': 'installing'}
+        assert state['craft']['figcraft'] == {'state': 'failed'}
         assert state['craft']['pdfcraft']['hosted'] == 'https://craft.test:8443/yfs-pdfcraft/'
         assert state['craft']['solidcraft']['href'] == 'https://craft.test:8443/solidcraft/'
         assert state['craft']['solidcraft']['released'] == '2026-11-18T00:00:00Z'

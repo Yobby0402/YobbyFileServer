@@ -16,7 +16,7 @@ ACTIONS = {
 }
 VERSION_ACTIONS = ('pin', 'rollback', 'allow')
 VERSION_LIMIT = 80
-KNOWN_APPS = {app['id'] for app in CRAFT_CATALOG}
+KNOWN_APPS = {app['id']: app['name'] for app in CRAFT_CATALOG}
 
 
 def register_craft_admin(app, is_logged_in):
@@ -66,11 +66,26 @@ def register_craft_admin(app, is_logged_in):
                         or not re.fullmatch(r'[\w.+-]+', version, re.ASCII)):
             abort(400)
         try:
-            status = craft_admin_action(app.config, app_id, action, version)
+            status, message = craft_admin_action(app.config, app_id, action, version)
         except CraftUnavailable:
             return render(status=503)
         if status != 202:
-            return render(notice='Craft 未接受此操作，请返回管理列表确认工具状态。', status=status)
+            notice = 'Craft 未接受此操作，请确认工具的当前状态。'
+            if status == 409 and isinstance(message, str):
+                running = re.fullmatch(r'busy: ([a-z]+) ([a-z0-9_-]+)', message)
+                if running:
+                    operation, tool = running.groups()
+                    if operation in ACTIONS and tool in KNOWN_APPS:
+                        notice = f'Craft 正在{ACTIONS[operation]} {KNOWN_APPS[tool]}，请等完成后再试。'
+                    else:
+                        notice = 'Craft 正在处理另一项操作，请等完成后再试。'
+                elif message == 'app is disabled; enable it first':
+                    notice = '该工具已停用，请先启用。'
+            try:
+                data = craft_admin_status(app.config)
+            except CraftUnavailable:
+                data = None
+            return render(data, notice, status)
         return redirect(url_for('craft_admin.index', submitted=1), 303)
 
     app.register_blueprint(panel)
