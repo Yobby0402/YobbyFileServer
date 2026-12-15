@@ -40,23 +40,23 @@ def approved_directory(path, guard):
         yield pinned
 
 
-def listing(root, name, guard):
-    directory = checked(root, name, directory=True)
+def listing(root, name, guard, check, formats):
+    directory = check(name, directory=True)
     dirs, files = [], []
     with approved_directory(directory, guard) as pinned:
         for item in pinned.iterdir():
             is_dir = item.is_dir()
-            if not is_dir and item.suffix.lower() not in FORMATS:
+            if not is_dir and item.suffix.lower() not in formats:
                 continue
             try:
-                checked(root, (directory / item.name).relative_to(root).as_posix(), directory=is_dir)
+                check((directory / item.name).relative_to(root).as_posix(), directory=is_dir)
             except (OSError, ValueError):
                 continue
             (dirs if is_dir else files).append(item.name)
     return dict(directories=sorted(dirs), files=sorted(files))
 
 
-def execute(name, args, guard):
+def execute(name, args, guard, library_config=None):
     if not isinstance(name, str) or name not in OPERATIONS or not isinstance(args, dict):
         raise ValueError('未知工具或参数')
     suffix, desc = OPERATIONS[name]
@@ -65,13 +65,26 @@ def execute(name, args, guard):
         raise ValueError('工具参数不正确')
     with guard() as (root, _):
         pass
+    formats = FORMATS if library_config is None else {'.drawio'}
+    library_root = cad_files.library(library_config)[0] if library_config is not None else None
+    if suffix and suffix not in formats:
+        raise ValueError('未知工具或参数')
+
+    def check(relative, *, directory=False, write=False):
+        path = checked(root, relative, directory=directory, formats=formats)
+        if library_config is not None:
+            library_path = '/'.join(path.relative_to(library_root).parts)
+            cad_files.resolve_library(library_config, library_path,
+                                      directory=directory, extensions=formats, write=write, missing=write)
+        return path
+
     relative = args.get('path', '')
     if suffix is None:
-        result = listing(root, relative, guard)
+        result = listing(root, relative, guard, check, formats)
     else:
         is_cad = suffix == '.sc'
         formats = {suffix}
-        path = checked(root, relative, formats=formats)
+        path = check(relative, write=not desc['annotations']['readOnlyHint'])
         def read_existing():
             with approved_directory(path.parent, guard) as parent:
                 return cad_files.read(parent / path.name, verify_open=verify_handle(path))
@@ -96,7 +109,7 @@ def execute(name, args, guard):
             @contextmanager
             def commit():
                 with guard():
-                    checked(root, relative, formats=formats)
+                    check(relative, write=True)
                     if parent.resolve(strict=True) != path.parent:
                         raise ValueError('保存目录已变化')
                     yield

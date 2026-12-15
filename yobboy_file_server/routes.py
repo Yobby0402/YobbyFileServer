@@ -1115,7 +1115,7 @@ def init_app(app):
         register_application_status(app, is_logged_in)
         from .craft_share import register_craft_share
         register_craft_share(app, is_logged_in)
-    else:
+    if not app.config.get('YFS_PRODUCTION') or os.environ.get('YFS_ENABLE_DESIGN_MCP') == '1':
         register_external_mcp(app)
 
     def _todo_kb_root_dir() -> str:

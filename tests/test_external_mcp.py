@@ -42,8 +42,8 @@ def test_disabled_then_discover_oauth_on_same_port(site):
 CALLBACK = 'http://127.0.0.1:62222/callback'
 
 
-def application(client, desktop, files):
-    desktop.configure(files, files / 'designs', True)
+def application(client, desktop, files, *, folder=None, resource='http://localhost/mcp'):
+    desktop.configure(files, folder or files / 'designs', True)
     reg = client.post('/mcp/oauth/register', json={'client_name': 'Test Codex', 'redirect_uris': [CALLBACK],
                                                   'token_endpoint_auth_method': 'none'})
     assert reg.status_code == 201, reg.data
@@ -51,13 +51,13 @@ def application(client, desktop, files):
     proof = secrets.token_urlsafe(40)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(proof.encode()).digest()).decode().rstrip('=')
     query = dict(response_type='code', state='client-state', client_id=cid, redirect_uri=CALLBACK,
-                 code_challenge=challenge, code_challenge_method='S256', resource='http://localhost/mcp')
+                 code_challenge=challenge, code_challenge_method='S256', resource=resource)
     uri = '/mcp/oauth/authorize?' + urlencode(query)
     return cid, proof, uri
 
 
-def pair(client, desktop, files):
-    cid, proof, uri = application(client, desktop, files)
+def pair(client, desktop, files, *, folder=None, resource='http://localhost/mcp'):
+    cid, proof, uri = application(client, desktop, files, folder=folder, resource=resource)
     assert client.get(uri).status_code == 200
     assert client.get(uri).status_code == 200
     pending = desktop.pending()
@@ -66,7 +66,7 @@ def pair(client, desktop, files):
     returned = parse_qs(urlsplit(client.get(uri).location).query)
     assert returned['state'] == ['client-state']
     form = dict(grant_type='authorization_code', client_id=cid, code=returned['code'][0], redirect_uri=CALLBACK,
-                code_verifier=proof, resource='http://localhost/mcp')
+                code_verifier=proof, resource=resource)
     tokens = client.post('/mcp/oauth/token', data=form)
     assert tokens.status_code == 200, tokens.data
     assert client.post('/mcp/oauth/token', data=form).status_code == 400
@@ -582,3 +582,38 @@ def test_desktop_save_requests_server_stop_only_if_ordinary_settings_change(site
     assert client.post('/mcp', json={}).status_code == 401
     assert questions == (['停止服务器'] if change_web_port else [])
     window.close()
+
+
+def test_docker_drawio_scope_respects_file_library_policy(tmp_path):
+    root = tmp_path / 'library'
+    root.mkdir()
+    (root / 'Private').mkdir()
+    (root / 'Private' / 'blocked.drawio').write_text(GRAPH, encoding='utf-8')
+    (root / 'allowed').mkdir()
+    app = Flask(__name__, template_folder=str(Path(__file__).resolve().parents[1] / 'templates'))
+    app.config.update(ROOT_DIR=str(root), DATA_DIR=str(tmp_path / 'data'), YFS_PRODUCTION=True,
+                      FILE_LIBRARY_POLICY={'id': 'test-library', 'exclude': {'Private': 'directory'}, 'root_writable': True})
+    register_external_mcp(app)
+    store = Access(tmp_path / 'data' / 'design-mcp' / 'access.db')
+    store.configure(root, root, True)
+    assert app.test_client().get('/mcp', base_url='https://localhost').status_code == 401
+    assert app.test_client().get('/mcp').status_code == 403
+    # Use HTTPS for all OAuth and MCP requests, including the audience.
+    from flask.testing import FlaskClient
+
+    class TLSClient(FlaskClient):
+        def open(self, *args, **kwargs):
+            kwargs.setdefault('base_url', 'https://localhost')
+            return super().open(*args, **kwargs)
+
+    app.test_client_class = TLSClient
+    client = app.test_client()
+    _, tokens = pair(client, store, root, folder=root, resource='https://localhost/mcp')
+    token = tokens['access_token']
+    assert call(client, token, 'design_list')['structuredContent']['directories'] == ['allowed']
+    assert call(client, token, 'drawio_read', path='Private/blocked.drawio')['isError']
+    assert call(client, token, 'drawio_save', path='Private/new.drawio', version='new', xml=GRAPH)['isError']
+    assert not (root / 'Private' / 'new.drawio').exists()
+    saved = call(client, token, 'drawio_save', path='allowed/new.drawio', version='new', xml=GRAPH)
+    assert call(client, token, 'drawio_read', path='allowed/new.drawio')['structuredContent']['version'] == saved['structuredContent']['version']
+    assert {tool['name'] for tool in rpc(client, token, 'tools/list').json['result']['tools']} == {'design_list', 'drawio_read', 'drawio_save'}

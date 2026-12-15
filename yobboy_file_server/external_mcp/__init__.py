@@ -1,5 +1,6 @@
 """Same-port, stateless Streamable HTTP design endpoint; separate from the internal stdio tools."""
 import ipaddress
+from pathlib import Path
 import socket
 from urllib.parse import urlsplit
 
@@ -12,8 +13,13 @@ from .protocol import dispatch
 
 def register_external_mcp(app):
     api = Blueprint('external_design', __name__)
-    store = (Access(app.config['EXTERNAL_MCP_DB']) if app.testing and app.config.get('EXTERNAL_MCP_DB')
-             else installed_access(app.config.get('CONFIG_FILE')))
+    production = app.config.get('YFS_PRODUCTION', False)
+    if production:
+        store = Access(Path(app.config['DATA_DIR']) / 'design-mcp' / 'access.db')
+    elif app.testing and app.config.get('EXTERNAL_MCP_DB'):
+        store = Access(app.config['EXTERNAL_MCP_DB'])
+    else:
+        store = installed_access(app.config.get('CONFIG_FILE'))
 
     def library():
         return app.config.get('ROOT_DIR') or ''
@@ -27,6 +33,8 @@ def register_external_mcp(app):
 
     @api.before_request
     def enabled():
+        if production and not request.is_secure:
+            abort(403)
         main_port = app.config.get('PORT')
         if main_port and str(request.environ.get('SERVER_PORT')) != str(main_port):
             abort(404)  # The optional serial HTTPS listener shares this WSGI app, not this capability.
@@ -76,6 +84,6 @@ def register_external_mcp(app):
 
         def guard():
             return store.grant(auth[1], resource, library(), epoch)
-        return dispatch(guard)
+        return dispatch(guard, app.config if production else None)
 
     app.register_blueprint(api)

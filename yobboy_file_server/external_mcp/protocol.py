@@ -9,7 +9,7 @@ from .tools import TOOLS, execute
 VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26')
 
 
-def dispatch(guard):
+def dispatch(guard, library_config=None):
     if request.method != 'POST':
         return '', 405, {'Allow': 'POST'}
     if request.headers.get('MCP-Protocol-Version', VERSIONS[0]) not in VERSIONS:
@@ -31,10 +31,10 @@ def dispatch(guard):
     elif method == 'ping':
         result = {}
     elif method == 'tools/list':
-        result = dict(tools=TOOLS)
+        result = dict(tools=[tool for tool in TOOLS if library_config is None or not tool['name'].startswith('cad_')])
     elif method == 'tools/call':
         try:
-            output = execute(p.get('name'), p.get('arguments', {}), guard)
+            output = execute(p.get('name'), p.get('arguments', {}), guard, library_config)
             result = dict(structuredContent=output, content=[dict(type='text', text=json.dumps(output, ensure_ascii=False))])
         except Denied:
             raise

@@ -110,3 +110,18 @@ For a host directory whose new top-level entries should appear without new mount
 For each excluded entry, bind an empty file or empty directory of the same type over its exact container path, read-only, from a private staging location outside the host library. The service refuses to start if any mask or writable mount is missing, unexpected or has the wrong mode. New host entries appear on refresh, read-only unless separately approved for writes. After changing exclusions, update both the private policy and the masks, then recreate only YFS. Test with a synthetic library before changing production and verify the mount sources, existing shared paths, new entries and direct downloads after the cutover.
 
 For a trusted installation that needs signed-in users to create files and folders throughout the library, set `root_writable: true` in the private policy and make the `/workspace` bind writable. Keep the existing read-only exclusion masks; the excluded paths are still rejected by the application.
+
+### Draw.io MCP (private HTTPS)
+
+Opt in with `YFS_ENABLE_DESIGN_MCP: "1"` in the YFS service environment. The `/mcp` endpoint uses OAuth with local operator approval. In Docker it exposes only Draw.io tools, with reads and writes further constrained by the existing file-library policy. Its SQLite authorization store is under the existing persistent `/app/data/design-mcp` directory; do not mount it into the file library or Craft.
+
+To enable the full browseable library for this installation, run the following from the Docker host. Leave HTTPS certificate verification enabled on the client and use the configured HTTPS LAN origin followed by `/mcp`.
+
+```powershell
+docker exec yfs-production-yfs-1 python -c "from yobboy_file_server.external_mcp.access import Access; Access('/app/data/design-mcp/access.db').configure('/workspace', '/workspace', True)"
+# After the client opens its OAuth authorization page, verify the pending request and approve its exact ID.
+docker exec yfs-production-yfs-1 python -c "from yobboy_file_server.external_mcp.access import Access; print(Access('/app/data/design-mcp/access.db').pending())"
+docker exec yfs-production-yfs-1 python -c "from yobboy_file_server.external_mcp.access import Access; Access('/app/data/design-mcp/access.db').decide('<request-id>', True)"
+```
+
+The pending approval expires after 60 seconds. Remove the environment opt-in and recreate only YFS to disable the endpoint. Do not approve unknown clients.
