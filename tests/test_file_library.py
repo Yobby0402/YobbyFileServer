@@ -286,3 +286,31 @@ def test_share_download_allowance_cannot_be_consumed_twice_by_same_visit(library
     concurrent.set_cookie('session', visitor.get_cookie('session').value)
     assert visitor.get(f'/share/{code}/download').data == b'library guide'
     assert concurrent.get(f'/share/{code}/download').status_code == 403
+
+
+def test_exclusion_library_show_new_root_folders_without_opening_excluded_paths(library_site):
+    app, root = library_site
+    (root / 'Projects').mkdir()
+    (root / 'Private').mkdir()
+    (root / 'Private' / 'hidden.txt').write_text('must not be served', encoding='utf-8')
+    app.config['FILE_LIBRARY_POLICY'] = {
+        'id': 'restored-test-library', 'exclude': {'Private': 'directory', 'guide.txt': 'file'},
+        'writable_directories': ['Projects'],
+    }
+    client = app.test_client()
+    client.post('/login', data={'password': 'ui1234'})
+    assert 'data-name="2002"' not in client.get('/file_browser').text
+    (root / '2002').mkdir()
+    (root / '2002' / 'report.txt').write_text('new file', encoding='utf-8')
+    page = client.get('/file_browser')
+    assert 'data-name="2002"' in page.text
+    assert 'data-name="Private"' not in page.text and 'data-name="guide.txt"' not in page.text
+    assert client.get('/download/2002/report.txt').data == b'new file'
+    assert client.get('/download/Private/hidden.txt').status_code == 404
+    assert client.get('/download/private/hidden.txt').status_code == 404
+    assert client.get('/preview/guide.txt').status_code == 404
+    assert client.post('/create_share', json={'file_path': 'Private/hidden.txt'}).status_code == 404
+    assert client.get('/api/knowledge/preview?path=Private/hidden.txt').status_code == 404
+    assert client.post('/create_folder', json={'foldername': 'NotFromWeb'}).status_code == 403
+    assert client.post('/create_folder', json={'path': 'Projects', 'foldername': 'ExistingWrites'}).status_code == 200
+    assert client.post('/create_folder', json={'path': '2002', 'foldername': 'ReadOnly'}).status_code == 403

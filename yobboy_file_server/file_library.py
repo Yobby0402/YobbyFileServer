@@ -24,28 +24,53 @@ def parts(relative):
     return items
 
 
+def _entry_map(entries):
+    return isinstance(entries, dict) and all(parts(name) == [name] and kind in ('file', 'directory')
+                                             for name, kind in entries.items())
+
+
+def _name_key(name):
+    return name.rstrip(' .').casefold()
+
+
+def _excluded(policy, name):
+    return any(_name_key(entry) == _name_key(name) for entry in policy.get('exclude', ()))
+
+
 def read_policy(filename):
     if not filename:
         return None
     with open(filename, encoding='utf-8-sig') as policy_file:
         policy = json.load(policy_file)
     if (not isinstance(policy, dict) or not isinstance(policy.get('id'), str) or not policy['id'].strip()
-            or not isinstance(policy.get('entries'), dict)
-            or not all(parts(name) == [name] and kind in ('file', 'directory')
-                       for name, kind in policy['entries'].items())
-            or not isinstance(policy.get('legacy_shares', {}), dict)):
+            or not isinstance(policy.get('legacy_shares', {}), dict)
+            or ('entries' in policy) == ('exclude' in policy)):
         raise ValueError('Invalid YFS file-library policy')
+    if 'entries' in policy:
+        if not _entry_map(policy['entries']):
+            raise ValueError('Invalid YFS file-library entries')
+    else:
+        write_dirs = policy.get('writable_directories', [])
+        if (not _entry_map(policy['exclude']) or not isinstance(write_dirs, list)
+                or not all(isinstance(name, str) and parts(name) == [name] and not _excluded(policy, name)
+                           for name in write_dirs)):
+            raise ValueError('Invalid YFS file-library exclusions or writable directories')
     return policy
 
 
 def validate_mounts(config):
-    """Fail closed on a selective Docker deployment with unexpected mounts."""
+    """Fail closed on an unexpected Docker library layout."""
     policy = config.get('FILE_LIBRARY_POLICY')
     if policy is None:
         return
     root = Path(config['ROOT_DIR']).resolve()
-    expected = {root: 'ro', **{root / name: 'rw' if kind == 'directory' else 'ro'
-                               for name, kind in policy['entries'].items()}}
+    entries = policy.get('entries')
+    expected = {root: 'ro'}
+    if entries is not None:
+        expected.update({root / name: 'rw' if kind == 'directory' else 'ro' for name, kind in entries.items()})
+    else:
+        expected.update({root / name: 'rw' for name in policy.get('writable_directories', [])})
+        expected.update({root / name: 'ro' for name in policy['exclude']})
     mounts = {}
     with open('/proc/self/mountinfo', encoding='utf-8') as mountinfo:
         for line in mountinfo:
@@ -55,16 +80,30 @@ def validate_mounts(config):
                 if mount in mounts:
                     raise RuntimeError('Overlapping YFS file-library mount')
                 mounts[mount] = flags.split(',')[0]
-    if mounts != expected or {child.name for child in root.iterdir()} != policy['entries'].keys():
+    if mounts != expected:
         raise RuntimeError('YFS file-library mounts do not match the approved layout')
-    for name, kind in policy['entries'].items():
-        resolve(config, name, kind=kind)
+    if entries is not None:
+        if {child.name for child in root.iterdir()} != entries.keys():
+            raise RuntimeError('YFS file-library mounts do not match the approved entries')
+        for name, kind in entries.items():
+            resolve(config, name, kind=kind)
+    else:
+        for name, kind in policy['exclude'].items():
+            mask = resolve({'ROOT_DIR': root}, name, kind=kind)
+            if (any(mask.iterdir()) if kind == 'directory' else mask.stat().st_size != 0):
+                raise RuntimeError('YFS file-library exclusion must be masked by an empty bind')
+        for name in policy.get('writable_directories', []):
+            resolve(config, name, kind='directory')
 
 
 def writable(config, relative):
     policy = config.get('FILE_LIBRARY_POLICY')
     items = parts(relative)
-    return policy is None or bool(items and policy['entries'].get(items[0]) == 'directory')
+    if policy is None:
+        return True
+    if 'exclude' in policy:
+        return bool(items and items[0] in policy.get('writable_directories', []))
+    return bool(items and policy['entries'].get(items[0]) == 'directory')
 
 
 def children(config, relative, directory):
@@ -78,13 +117,14 @@ def children(config, relative, directory):
 def resolve(config, relative='', *, kind=None, write=False, missing=False):
     items = parts(relative)
     policy = config.get('FILE_LIBRARY_POLICY')
-    entries = policy['entries'] if policy is not None else None
+    entries = policy.get('entries') if policy is not None else None
+    if policy is not None and items and _excluded(policy, items[0]):
+        raise LibraryError('目标不在文件库开放范围内')
+    if policy is not None and write and not writable(config, relative):
+        raise LibraryError('此文件库位置为只读', 403)
     top_kind = entries.get(items[0]) if entries is not None and items else None
-    if entries is not None:
-        if write and not writable(config, relative):
-            raise LibraryError('文件库根目录为只读', 403)
-        if items and (top_kind is None or (len(items) > 1 and top_kind != 'directory')):
-            raise LibraryError('目标不在文件库开放范围内')
+    if entries is not None and items and (top_kind is None or (len(items) > 1 and top_kind != 'directory')):
+        raise LibraryError('目标不在文件库开放范围内')
     root = config.get('ROOT_DIR')
     if not root or not Path(root).is_dir():
         raise LibraryError('文件库不可用')
