@@ -700,7 +700,7 @@ def handle_upload_files_request():
         if not files:
             return jsonify({'success': False, 'error': '没有文件'}), 400
 
-        path = request.form.get('path', '')
+        path = '/'.join(file_library.parts(request.form.get('path', '')))
         target_dir = str(file_library.resolve(current_app.config, path, kind='directory', write=True))
 
         uploaded = []
@@ -709,6 +709,8 @@ def handle_upload_files_request():
             original_name = file.filename or ''
             try:
                 filename = _clean_upload_filename(original_name)
+                file_library.resolve(current_app.config, posixpath.join(path, filename),
+                                     kind='file', write=True, missing=True)
                 file_path = _save_upload_atomically(file, target_dir, filename)
                 uploaded.append({
                     'name': filename,

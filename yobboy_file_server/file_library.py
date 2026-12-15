@@ -50,6 +50,8 @@ def read_policy(filename):
         if not _entry_map(policy['entries']):
             raise ValueError('Invalid YFS file-library entries')
     else:
+        if not isinstance(policy.get('root_writable', False), bool):
+            raise ValueError('YFS file-library root_writable must be true or false')
         write_dirs = policy.get('writable_directories', [])
         if (not _entry_map(policy['exclude']) or not isinstance(write_dirs, list)
                 or not all(isinstance(name, str) and parts(name) == [name] and not _excluded(policy, name)
@@ -69,6 +71,8 @@ def validate_mounts(config):
     if entries is not None:
         expected.update({root / name: 'rw' if kind == 'directory' else 'ro' for name, kind in entries.items()})
     else:
+        if policy.get('root_writable', False):
+            expected[root] = 'rw'
         expected.update({root / name: 'rw' for name in policy.get('writable_directories', [])})
         expected.update({root / name: 'ro' for name in policy['exclude']})
     mounts = {}
@@ -102,7 +106,9 @@ def writable(config, relative):
     if policy is None:
         return True
     if 'exclude' in policy:
-        return bool(items and items[0] in policy.get('writable_directories', []))
+        if items and _excluded(policy, items[0]):
+            return False
+        return policy.get('root_writable', False) or bool(items and items[0] in policy.get('writable_directories', []))
     return bool(items and policy['entries'].get(items[0]) == 'directory')
 
 

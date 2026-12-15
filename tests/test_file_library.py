@@ -314,3 +314,44 @@ def test_exclusion_library_show_new_root_folders_without_opening_excluded_paths(
     assert client.post('/create_folder', json={'foldername': 'NotFromWeb'}).status_code == 403
     assert client.post('/create_folder', json={'path': 'Projects', 'foldername': 'ExistingWrites'}).status_code == 200
     assert client.post('/create_folder', json={'path': '2002', 'foldername': 'ReadOnly'}).status_code == 403
+
+
+def test_writable_exclusion_library_restores_creation_without_opening_excluded_paths(library_site):
+    app, root = library_site
+    (root / 'Private').mkdir()
+    app.config['FILE_LIBRARY_POLICY'] = {
+        'id': 'restored-test-library', 'exclude': {'Private': 'directory', 'guide.txt': 'file'},
+        'root_writable': True,
+    }
+    client = app.test_client()
+    assert client.post('/create_folder', json={'foldername': 'New Project'}).status_code == 401
+    assert client.post('/login', data={'password': 'ui1234'}).status_code in {200, 302}
+    assert '<i class="fas fa-plus"></i> 新建' in client.get('/file_browser').text
+    assert client.post('/create_folder', json={'foldername': 'New Project'}).json['success']
+    assert client.post('/create_file', json={'filename': 'root.txt', 'content': 'root file'}).json['success']
+    page = client.get('/file_browser?path=New%20Project')
+    assert '<i class="fas fa-plus"></i> 新建' in page.text
+    payload = {'path': 'New Project', 'filename': 'notes.txt', 'content': 'project file'}
+    assert client.post('/create_file', json=payload).json['success']
+    assert client.get('/download/root.txt').data == b'root file'
+    assert client.get('/download/New%20Project/notes.txt').data == b'project file'
+    assert client.post('/create_folder', json={'path': 'private', 'foldername': 'blocked'}).status_code == 404
+    assert client.post('/create_file', json={'filename': 'guide.txt'}).status_code == 404
+    assert client.get('/download/guide.txt').status_code == 404
+
+
+def test_writable_library_cannot_upload_over_an_excluded_root_file(library_site):
+    from io import BytesIO
+
+    app, root = library_site
+    app.config['FILE_LIBRARY_POLICY'] = {
+        'id': 'restored-test-library', 'exclude': {'guide.txt': 'file'}, 'root_writable': True,
+    }
+    client = app.test_client()
+    client.post('/login', data={'password': 'ui1234'})
+    response = client.post('/upload_files', data={
+        'files': [(BytesIO(b'blocked'), 'GUIDE.TXT'), (BytesIO(b'allowed'), 'notes.txt')],
+    })
+    assert response.status_code == 207
+    assert (root / 'guide.txt').read_text(encoding='utf-8') == 'library guide'
+    assert client.get('/download/notes.txt').data == b'allowed'
