@@ -92,6 +92,11 @@ def register_server_settings(app, is_logged_in):
                     pending.unlink(missing_ok=True)
                 app.config.update(settings)
                 apply_upload_size_config(app, upload)
+                if not settings['PCB_ENABLED']:
+                    manager = app.config.get('PCB_ASSEMBLY_MANAGER')
+                    running = manager.receiver_status() if manager else None
+                    if running and running['listening']:
+                        manager.stop_receiver(running['session_id'])
             return redirect(url_for('server_settings', saved=1))
         logs = ''
         if csrf:

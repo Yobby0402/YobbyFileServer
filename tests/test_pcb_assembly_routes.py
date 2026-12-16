@@ -1,5 +1,7 @@
 import io
 import json
+import re
+import time
 from pathlib import Path
 
 from flask import Flask
@@ -26,7 +28,7 @@ def _obj_payload(filename: str) -> dict:
     }
 
 
-def _create_app(root_dir: Path) -> Flask:
+def _create_app(root_dir: Path, production: bool = False) -> Flask:
     project_dir = Path(__file__).resolve().parents[1]
     save_dir = root_dir / "assemblies"
     app = Flask(
@@ -40,6 +42,7 @@ def _create_app(root_dir: Path) -> Flask:
         DATA_DIR=str(root_dir / "data"),
         PORT=5000,
         PCB_ASSEMBLY_DIR=str(save_dir),
+        YFS_PRODUCTION=production,
     )
     app.config["PCB_ASSEMBLY_MANAGER"] = PcbAssemblyManager(
         data_dir=app.config["DATA_DIR"],
@@ -239,3 +242,48 @@ def test_development_receiver_keeps_loopback_binding(tmp_path: Path, monkeypatch
         assert started["receiver"]["host"] == "localhost"
         client.post(f"/api/pcb-assembly/sessions/{session_id}/receiver/stop")
         client.post(f"/api/pcb-assembly/sessions/{session_id}/close")
+
+
+def test_disabling_pcb_stops_a_running_receiver(tmp_path: Path, monkeypatch):
+    import socket
+
+    from yobboy_file_server import pcb_assembly_routes
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        free_port = probe.getsockname()[1]
+    monkeypatch.setattr(pcb_assembly_routes, "PCB_RECEIVER_PORT", free_port)
+
+    app = _create_app(tmp_path, production=True)
+    app.config["PCB_ASSEMBLY_MANAGER"] = None
+    app.config["ADMIN_PASSWORD"] = "separate-admin"
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session["logged_in"] = True
+
+    session_id = client.post("/api/pcb-assembly/sessions").json["session"]["id"]
+    assert client.post(f"/api/pcb-assembly/sessions/{session_id}/receiver/start").status_code == 200
+    with socket.create_connection(("127.0.0.1", free_port), timeout=2) as sock:
+        sock.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\n\r\n")
+        assert b"HTTP" in sock.recv(64)
+
+    assert client.post("/server-settings", data={"admin_password": "separate-admin", "action": "unlock"}).status_code == 302
+    page = client.get("/server-settings")
+    csrf = re.search(rb'name="csrf" value="([^"]+)"', page.data)[1].decode()
+    assert client.post("/server-settings", data={"action": "save", "csrf": csrf, "upload": "8", "pcb": ""}).status_code == 302
+
+    refused = False
+    deadline = time.time() + 3
+    while time.time() < deadline:
+        try:
+            with socket.create_connection(("127.0.0.1", free_port), timeout=1):
+                pass
+        except ConnectionRefusedError:
+            refused = True
+            break
+        except OSError:
+            refused = True
+            break
+        time.sleep(0.1)
+    assert refused, "关闭开关后接收器端口应拒绝新连接"
+    client.post(f"/api/pcb-assembly/sessions/{session_id}/close")
