@@ -16,7 +16,9 @@ services:
       YFS_CRAFT_INTERNAL_URL: http://craft:8080
       YFS_CRAFT_PUBLIC_URL: https://${YFS_CRAFT_HOST:-craft.localhost}:${YFS_TLS_PORT:-8443}
     ports:
-      # PCB 装配接收器。应用只在点击“启动接收”后监听容器内 8765，此处把它发布给局域网内的导出扩展。
+      # PCB 装配接收器。应用只在点击“启动接收”后监听容器内 8765，此处把它发布给服务器本机与局域网内的导出扩展。
+      # 两条都要：绑定到局域网 IP 的映射不会同时监听 loopback，宿主机上的浏览器需要 127.0.0.1 这条。
+      - "127.0.0.1:8765:8765"
       - "${YFS_BIND_IP:-127.0.0.1}:8765:8765"
     volumes:
       - type: bind
