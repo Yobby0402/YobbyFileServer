@@ -144,6 +144,7 @@ class PcbAssemblyManager:
         save_dir: str | None = None,
         main_port: int = 5000,
         receiver_port: int = PCB_RECEIVER_PORT,
+        receiver_host: str = "localhost",
         lease_timeout: float = 30.0,
         max_upload_bytes: int = DEFAULT_MAX_UPLOAD_BYTES,
         max_extracted_bytes: int = DEFAULT_MAX_EXTRACTED_BYTES,
@@ -154,6 +155,7 @@ class PcbAssemblyManager:
         self.save_dir = str(save_dir or "")
         self.main_port = int(main_port)
         self.receiver_port = int(receiver_port)
+        self.receiver_host = str(receiver_host or "localhost")
         self.lease_timeout = max(float(lease_timeout), 0.1)
         self.max_upload_bytes = int(max_upload_bytes)
         self.max_extracted_bytes = int(max_extracted_bytes)
@@ -585,7 +587,7 @@ class PcbAssemblyManager:
             try:
                 async with serve(
                     connection_handler,
-                    "localhost",
+                    self.receiver_host,
                     self.receiver_port,
                     max_size=max(self.max_upload_bytes * 5, 16 * 1024 * 1024),
                 ):
@@ -598,7 +600,7 @@ class PcbAssemblyManager:
                         await asyncio.sleep(min(0.1, self.lease_timeout / 2))
             except OSError as exc:
                 with self._lock:
-                    self._receiver_error = f"无法监听 localhost:{self.receiver_port}：{exc}"
+                    self._receiver_error = f"无法监听 {self.receiver_host}:{self.receiver_port}：{exc}"
                 ready_event.set()
 
         try:
@@ -637,6 +639,7 @@ class PcbAssemblyManager:
             listening = bool(self._receiver_thread and self._receiver_thread.is_alive() and not self._receiver_error)
             return {
                 "listening": listening,
+                "host": self.receiver_host,
                 "port": self.receiver_port,
                 "session_id": self._receiver_session_id if listening else None,
                 "error": self._receiver_error,

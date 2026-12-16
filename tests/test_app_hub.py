@@ -72,7 +72,19 @@ def test_both_homepages_remain_public_with_the_same_catalog_when_craft_is_offlin
     assert '/workbench/' not in pages[0].text
     assert '语音笔记' in pages[0].text
     state = hub.test_client().get('/app-hub/state').json
-    assert state == {'craft': {}, 'games': True}
+    assert state == {'craft': {}, 'games': True, 'pcb': True}
+
+
+def test_hub_offers_pcb_assembly_entry_and_login_resume(hub):
+    client = hub.test_client()
+    page = client.get('/')
+    assert 'data-id="pcb"' in page.text
+    assert 'PCB 装配' in page.text
+    assert '/login?next=/pcb-assembly' in page.text
+    response = client.post('/login', query_string={'next': '/pcb-assembly'},
+                           data={'password': 'ui1234'}, headers={'Accept': 'application/json'})
+    assert response.json['redirect'] == '/pcb-assembly'
+    assert client.get('/pcb-assembly').status_code == 200
 
 
 def test_public_status_only_links_ready_apps_and_never_opens_a_tool(hub, monkeypatch):
@@ -131,10 +143,10 @@ def test_in_flight_refresh_does_not_serve_expired_ready_links(hub, monkeypatch):
         refresh = pool.submit(get_state)
         try:
             assert refresh_started.wait(timeout=5)
-            assert get_state() == {'craft': {}, 'games': True}
+            assert get_state() == {'craft': {}, 'games': True, 'pcb': True}
         finally:
             finish_refresh.set()
-        assert refresh.result() == {'craft': {}, 'games': True}
+        assert refresh.result() == {'craft': {}, 'games': True, 'pcb': True}
 
 
 def test_signed_in_craft_policy_still_offers_ready_links(hub):

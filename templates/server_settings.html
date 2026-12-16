@@ -16,6 +16,7 @@
       <p><label>上传限制（MiB，0 为不限） <input type="number" name="upload" min="0" required value="{{ config.get('MAX_UPLOAD_SIZE_MB', 0) }}"></label></p>
       <p><label><input type="checkbox" name="games" {% if config.get('GAMES_ENABLED', true) %}checked{% endif %}> 启用游戏</label></p>
       <p><label><input type="checkbox" name="cad" {% if config.get('CAD_ENABLED', true) %}checked{% endif %}> 启用 SolidCraft</label></p>
+      <p><label><input type="checkbox" name="pcb" {% if config.get('PCB_ENABLED', true) %}checked{% endif %}> 启用 PCB 装配</label></p>
       <p>停用前请通知正在游戏或编辑的使用者。停用会拒绝新请求，不会删除已保存的数据。</p>
       <button>保存</button>
     </form>

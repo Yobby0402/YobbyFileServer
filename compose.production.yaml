@@ -15,6 +15,9 @@ services:
       YFS_PUBLIC_URL: https://${YFS_HOST:-yfs.localhost}:${YFS_TLS_PORT:-8443}
       YFS_CRAFT_INTERNAL_URL: http://craft:8080
       YFS_CRAFT_PUBLIC_URL: https://${YFS_CRAFT_HOST:-craft.localhost}:${YFS_TLS_PORT:-8443}
+    ports:
+      # PCB 装配接收器。应用只在点击“启动接收”后监听容器内 8765，此处把它发布给局域网内的导出扩展。
+      - "${YFS_BIND_IP:-127.0.0.1}:8765:8765"
     volumes:
       - type: bind
         source: ${YFS_PROD_CONFIG:?set the production INI path}

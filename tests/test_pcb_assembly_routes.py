@@ -194,3 +194,48 @@ def test_asset_endpoint_rejects_path_traversal(tmp_path: Path):
         )
 
     assert response.status_code in {400, 404}
+
+
+def test_production_receiver_binds_all_interfaces(tmp_path: Path, monkeypatch):
+    import socket
+
+    from yobboy_file_server import pcb_assembly_routes
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        free_port = probe.getsockname()[1]
+    monkeypatch.setattr(pcb_assembly_routes, "PCB_RECEIVER_PORT", free_port)
+
+    app = _create_app(tmp_path)
+    app.config["PCB_ASSEMBLY_MANAGER"] = None
+    app.config["YFS_PRODUCTION"] = True
+    with app.test_client() as client:
+        with client.session_transaction() as session:
+            session["logged_in"] = True
+        session_id = client.post("/api/pcb-assembly/sessions").json["session"]["id"]
+        started = client.post(f"/api/pcb-assembly/sessions/{session_id}/receiver/start").json
+        assert started["receiver"]["host"] == "0.0.0.0"
+        client.post(f"/api/pcb-assembly/sessions/{session_id}/receiver/stop")
+        client.post(f"/api/pcb-assembly/sessions/{session_id}/close")
+
+
+def test_development_receiver_keeps_loopback_binding(tmp_path: Path, monkeypatch):
+    import socket
+
+    from yobboy_file_server import pcb_assembly_routes
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        free_port = probe.getsockname()[1]
+    monkeypatch.setattr(pcb_assembly_routes, "PCB_RECEIVER_PORT", free_port)
+
+    app = _create_app(tmp_path)
+    app.config["PCB_ASSEMBLY_MANAGER"] = None
+    with app.test_client() as client:
+        with client.session_transaction() as session:
+            session["logged_in"] = True
+        session_id = client.post("/api/pcb-assembly/sessions").json["session"]["id"]
+        started = client.post(f"/api/pcb-assembly/sessions/{session_id}/receiver/start").json
+        assert started["receiver"]["host"] == "localhost"
+        client.post(f"/api/pcb-assembly/sessions/{session_id}/receiver/stop")
+        client.post(f"/api/pcb-assembly/sessions/{session_id}/close")

@@ -3,6 +3,7 @@
   const cards = [...list.querySelectorAll('[data-id]')];
   const craft = cards.filter(card => card.dataset.group === 'Craft');
   const games = cards.find(card => card.dataset.id === 'games');
+  const pcb = cards.find(card => card.dataset.id === 'pcb');
   const details = document.querySelector('#details');
   let currentCard;
   const search = document.querySelector('#search');
@@ -100,6 +101,7 @@
         renderVersion(card, app);
       }
       available(games, state.games ? games.querySelector('[data-open]').dataset.yfsUrl : null);
+      available(pcb, state.pcb ? pcb.querySelector('[data-open]').dataset.yfsUrl : null);
     } catch {
       for (const card of craft) {
         available(card, null);

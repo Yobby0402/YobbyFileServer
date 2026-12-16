@@ -32,6 +32,7 @@ YFS_APPS = (
     SiteApp('erp', '本地离线 ERP', '/erp', '物料、工单和生产流程', '#946221', '在局域网内查看物料、BOM、工单和生产记录。'),
     SiteApp('drawio', 'Draw.io 编辑器', '/drawio_main', '流程图与架构图', '#b34f27', '在浏览器中绘制、编辑流程图、架构图和其他图表。'),
     SiteApp('serial', '串口调试助手', '/serial_tool', '串口设备与日志', '#197485', '连接串口设备，调试串口通信并查看收发记录。'),
+    SiteApp('pcb', 'PCB 装配', '/pcb-assembly', '接收嘉立创导出并装配渲染', '#4a7c2f', '接收嘉立创 PCB 3D 导出，在一个会话中装配多块板子并渲染预览，保存 GLB、STL、3MF 与 STEP。'),
     SiteApp('games', '游戏', '/games', '', '#91478d', '打开本服务器已启用的游戏。'),
     SiteApp('settings', '服务器设置', '/server-settings', '管理员设置', '#456477', '管理员可管理 YFS 设置以及 Craft 工具的启停和更新。'),
 )
@@ -109,7 +110,8 @@ def hub_home(config):
                            yfs_apps=[{**app._asdict(), 'icon': f'{app.id}.svg',
                                       'href': origin + url_for('login', next=app.path)}
                                      for app in YFS_APPS],
-                           games_enabled=config.get('GAMES_ENABLED', True))
+                           games_enabled=config.get('GAMES_ENABLED', True),
+                           pcb_enabled=config.get('PCB_ENABLED', True))
 
 
 def register_application_status(app, is_logged_in):
@@ -135,7 +137,8 @@ def register_application_status(app, is_logged_in):
     @app.get('/app-hub/state')
     def hub_state():
         craft = snapshot_state()
-        response = jsonify(craft=craft, games=app.config.get('GAMES_ENABLED', True))
+        response = jsonify(craft=craft, games=app.config.get('GAMES_ENABLED', True),
+                           pcb=app.config.get('PCB_ENABLED', True))
         response.headers['Cache-Control'] = 'no-store'
         return response
 

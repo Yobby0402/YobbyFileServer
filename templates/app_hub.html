@@ -92,7 +92,7 @@
       </div>
     </div>
     <ul id="apps" data-layout="grid">
-      {% for app in yfs_apps %}{{ card(app, 'YFS', app.id != 'games' or games_enabled) }}{% endfor %}
+      {% for app in yfs_apps %}{{ card(app, 'YFS', (app.id != 'games' or games_enabled) and (app.id != 'pcb' or pcb_enabled)) }}{% endfor %}
       {% for app in craft_apps %}{{ card(app, 'Craft', false) }}{% endfor %}
     </ul>
     <p id="empty" hidden>没有匹配的应用</p>

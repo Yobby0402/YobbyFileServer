@@ -21,7 +21,7 @@ def register_server_settings(app, is_logged_in):
     lock = Lock()
     if state_path.is_file():
         saved = json.loads(state_path.read_text(encoding='utf-8'))
-        app.config.update({key: saved[key] for key in ('MAX_UPLOAD_SIZE_MB', 'GAMES_ENABLED', 'CAD_ENABLED')})
+        app.config.update({key: saved[key] for key in ('MAX_UPLOAD_SIZE_MB', 'GAMES_ENABLED', 'CAD_ENABLED', 'PCB_ENABLED') if key in saved})
         apply_upload_size_config(app, app.config['MAX_UPLOAD_SIZE_MB'])
 
     @app.get('/healthz')
@@ -39,6 +39,10 @@ def register_server_settings(app, is_logged_in):
             abort(403)
         if not app.config.get('CAD_ENABLED', True) and path.startswith(
             ('/cad/', '/api/cad/', '/static/solidcraft/')
+        ):
+            abort(503)
+        if not app.config.get('PCB_ENABLED', True) and path.startswith(
+            ('/pcb-assembly', '/api/pcb-assembly/', '/static/css/pcb_assembly.css', '/static/js/pcb_assembly.js')
         ):
             abort(503)
 
@@ -75,7 +79,8 @@ def register_server_settings(app, is_logged_in):
                 abort(400)
             settings = {'MAX_UPLOAD_SIZE_MB': upload,
                         'GAMES_ENABLED': request.form.get('games') == 'on',
-                        'CAD_ENABLED': request.form.get('cad') == 'on'}
+                        'CAD_ENABLED': request.form.get('cad') == 'on',
+                        'PCB_ENABLED': request.form.get('pcb') == 'on'}
             with lock:
                 state_path.parent.mkdir(parents=True, exist_ok=True)
                 with NamedTemporaryFile(mode='w', encoding='utf-8', dir=state_path.parent, delete=False) as stream:

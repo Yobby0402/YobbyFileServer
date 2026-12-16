@@ -31,6 +31,7 @@ def _get_manager() -> PcbAssemblyManager:
         save_dir=current_app.config.get("PCB_ASSEMBLY_DIR", ""),
         main_port=current_app.config.get("PORT", 5000),
         receiver_port=PCB_RECEIVER_PORT,
+        receiver_host="0.0.0.0" if current_app.config.get("YFS_PRODUCTION") else "localhost",
     )
     current_app.config["PCB_ASSEMBLY_MANAGER"] = manager
     return manager

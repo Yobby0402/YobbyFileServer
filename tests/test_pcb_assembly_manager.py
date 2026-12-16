@@ -278,6 +278,57 @@ def test_raw_websocket_receiver_accepts_easyeda_protocol(tmp_path: Path):
         manager.close_session(session["id"])
 
 
+def test_receiver_defaults_to_loopback_and_can_bind_all_interfaces(tmp_path: Path):
+    websockets = pytest.importorskip("websockets.sync.client")
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("8.8.8.8", 80))
+            lan_ip = probe.getsockname()[0]
+        except OSError:
+            pytest.skip("本机无可用非回环地址")
+    if lan_ip.startswith("127."):
+        pytest.skip("本机无可用非回环地址")
+
+    closed_port = _free_port()
+    manager = PcbAssemblyManager(
+        data_dir=str(tmp_path / "data"),
+        root_dir=str(tmp_path),
+        save_dir=str(tmp_path / "assemblies"),
+        receiver_port=closed_port,
+        lease_timeout=5,
+    )
+    session = manager.create_session()
+    manager.start_receiver(session["id"])
+    try:
+        # 默认仅监听本机：局域网地址不可达
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.settimeout(1)
+            assert sock.connect_ex((lan_ip, closed_port)) != 0
+        assert manager.receiver_status()["host"] == "localhost"
+    finally:
+        manager.stop_receiver(session["id"])
+        manager.close_session(session["id"])
+
+    open_port = _free_port()
+    production = PcbAssemblyManager(
+        data_dir=str(tmp_path / "data2"),
+        root_dir=str(tmp_path),
+        save_dir=str(tmp_path / "assemblies2"),
+        receiver_port=open_port,
+        receiver_host="0.0.0.0",
+        lease_timeout=5,
+    )
+    session = production.create_session()
+    production.start_receiver(session["id"])
+    try:
+        assert production.receiver_status()["host"] == "0.0.0.0"
+        with websockets.connect(f"ws://{lan_ip}:{open_port}", open_timeout=2) as client:
+            assert json.loads(client.recv())["type"] == "connection_established"
+    finally:
+        production.stop_receiver(session["id"])
+        production.close_session(session["id"])
+
+
 def test_receiver_rejects_main_server_port_conflict(tmp_path: Path):
     port = _free_port()
     manager = PcbAssemblyManager(
