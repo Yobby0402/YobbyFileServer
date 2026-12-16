@@ -1,0 +1,161 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e3]:
+      - strong [ref=e4]: 交互原型
+      - text: · 模拟数据，不使用麦克风，不保存内容
+    - generic [ref=e5]:
+      - text: 场景
+      - combobox "模拟场景" [ref=e6]:
+        - option "录音中" [selected]
+        - option "准备录音"
+        - option "模型加载中"
+        - option "网络中断"
+        - option "字幕积压"
+        - option "最终转写中"
+        - option "转写完成"
+        - option "转写失败"
+        - option "需要 HTTPS"
+  - banner [ref=e7]:
+    - generic [ref=e8]:
+      - generic [ref=e9]: "Y"
+      - text: YFS
+      - generic [ref=e10]: 工作区 / ToDo
+    - generic [ref=e11]:
+      - button "安全连接" [ref=e12] [cursor=pointer]:
+        - generic [aria-hidden] [ref=e13]: 
+      - generic [ref=e15]: YB
+  - main [ref=e16]:
+    - generic [ref=e17]:
+      - generic [ref=e18]:
+        - generic [ref=e19]: ToDo / 会议笔记
+        - heading "产品开发周会" [level=1] [ref=e20]
+        - generic [ref=e21]:
+          - generic [ref=e22]:
+            - generic [aria-hidden] [ref=e23]: 
+            - text: 2026 年 11 月 17 日
+          - generic [ref=e24]: 会议录音 01
+          - generic [ref=e25]: 录音进行中
+      - generic [ref=e26]:
+        - text: 
+        - button "上传录音" [ref=e27] [cursor=pointer]:
+          - generic [aria-hidden] [ref=e28]: 
+          - text: 上传录音
+        - button "今天" [ref=e29] [cursor=pointer]:
+          - generic [aria-hidden] [ref=e30]: 
+          - text: 今天
+    - generic [ref=e31]:
+      - complementary [ref=e32]:
+        - generic [ref=e33]:
+          - heading "会议笔记" [level=2] [ref=e34]
+          - text: 
+          - button "新建笔记" [ref=e35] [cursor=pointer]:
+            - generic [aria-hidden] [ref=e36]: +
+        - textbox "搜索历史笔记" [ref=e37]:
+          - /placeholder: 搜索笔记
+        - generic [ref=e38]: 本周
+        - button "产品开发周会 今天 · 录音进行中" [ref=e39] [cursor=pointer]:
+          - strong [ref=e40]: 产品开发周会
+          - generic [ref=e41]: 今天 · 录音进行中
+        - button "需求评审与排期 11 月 16 日 · 48 分钟" [ref=e42] [cursor=pointer]:
+          - strong [ref=e43]: 需求评审与排期
+          - generic [ref=e44]: 11 月 16 日 · 48 分钟
+        - button "硬件联调记录 11 月 16 日 · 26 分钟" [ref=e45] [cursor=pointer]:
+          - strong [ref=e46]: 硬件联调记录
+          - generic [ref=e47]: 11 月 16 日 · 26 分钟
+        - generic [ref=e48]: 更早
+        - button "第一轮样机反馈 11 月 13 日 · 1 小时 12 分" [ref=e49] [cursor=pointer]:
+          - strong [ref=e50]: 第一轮样机反馈
+          - generic [ref=e51]: 11 月 13 日 · 1 小时 12 分
+        - button "项目启动会议 11 月 10 日 · 35 分钟" [ref=e52] [cursor=pointer]:
+          - strong [ref=e53]: 项目启动会议
+          - generic [ref=e54]: 11 月 10 日 · 35 分钟
+      - generic [ref=e55]:
+        - generic [ref=e56]:
+          - generic [ref=e57]:
+            - heading "实时字幕" [level=2] [ref=e58]
+            - generic [ref=e59]: 临时结果
+          - button "更多转写操作" [ref=e60] [cursor=pointer]:
+            - generic [aria-hidden] [ref=e61]: 
+        - generic [ref=e62]:
+          - generic [ref=e63]:
+            - time [ref=e64]: 12:08
+            - generic [ref=e65]:
+              - generic [ref=e66]: 讲话人 1
+              - paragraph [ref=e68]: 先确认一下这周的交付。录音这部分，我们优先把长时间录制的稳定性做好，再处理实时字幕的体验。
+          - generic [ref=e69]:
+            - time [ref=e70]: 12:24
+            - generic [ref=e71]:
+              - generic [ref=e72]: 讲话人 2
+              - paragraph [ref=e74]: 手机上要能直接开始，不应该先去其他工具切换页面。录下来和有没有转成文字，也要分别显示。
+          - generic [ref=e75]:
+            - time [ref=e76]: 12:43
+            - generic [ref=e77]:
+              - generic [ref=e78]: 讲话人 1
+              - paragraph [ref=e80]: 对。即使网络断了，也应该明确告诉我哪些已经保存、哪些还在手机上，不能一直转圈。
+          - generic [ref=e81]:
+            - time [ref=e82]: 13:02
+            - generic [ref=e83]:
+              - generic [ref=e84]: 讲话人 2
+              - paragraph [ref=e86]: 那就先按这个顺序来。最终转写完成以后，再把确认过的内容追加到会议笔记。
+        - generic [ref=e87]:
+          - generic [ref=e88]: 更新于 2 秒前
+          - generic [ref=e89]: 最终结果将在录音结束后生成
+      - region "录音控制" [ref=e90]:
+        - generic [ref=e91]:
+          - generic [ref=e92]:
+            - status [ref=e93]:
+              - generic [ref=e95]: 正在录音
+            - generic [ref=e96]: 单声道
+          - generic [ref=e97]: 00:13:24
+          - generic [ref=e98]: 开始于 14:30 · 当前录音 6.8 MB
+        - generic [ref=e99]:
+          - generic "模拟麦克风音量波形" [ref=e101]
+          - generic [ref=e102]:
+            - generic [ref=e103]: 麦克风输入正常
+            - generic [ref=e104]: −24 dB
+          - generic [ref=e105]:
+            - button "结束并保存" [ref=e106] [cursor=pointer]:
+              - generic [aria-hidden] [ref=e107]: 
+            - button "标记此刻" [ref=e109] [cursor=pointer]:
+              - generic [aria-hidden] [ref=e110]: 
+          - status [ref=e111]:
+            - generic [aria-hidden] [ref=e112]: 
+            - generic [ref=e113]: 已保存至 13:00，剩余片段正在同步
+        - generic [ref=e114]:
+          - generic [ref=e116]:
+            - generic [ref=e117]:
+              - text: 实时字幕
+              - generic [ref=e118]: 最终转写将单独生成
+            - checkbox "实时字幕 最终转写将单独生成" [checked] [ref=e119] [cursor=pointer]
+          - generic [ref=e120]:
+            - generic [ref=e121]: 识别模型
+            - strong [ref=e122]: SenseVoiceSmall
+          - status [ref=e124]:
+            - generic [ref=e125]:
+              - generic [ref=e126]: 字幕识别中
+              - generic [ref=e127]: 待处理 1 段
+            - generic [ref=e128]: 录音与字幕分别运行
+            - text: 
+          - generic [ref=e129]:
+            - generic [ref=e130]:
+              - generic [aria-hidden] [ref=e131]: 
+              - text: 服务器可用空间
+            - strong [ref=e132]: 128 GB
+      - generic [ref=e133]:
+        - generic [ref=e134]:
+          - heading "会议笔记" [level=2] [ref=e135]
+          - generic [ref=e136]: 已保存
+        - textbox "会议笔记" [ref=e137]: "# 产品开发周会 ## 本次重点 1. 长时间录音的稳定性 2. Android 录音流程 3. 状态反馈与失败恢复 ## 待办 - 确认手机端交互方案"
+        - generic [ref=e138]:
+          - generic [ref=e139]: Markdown
+          - generic [ref=e140]: 独立于转写结果保存
+        - button "追加转写到笔记" [disabled] [ref=e141]:
+          - generic [aria-hidden] [ref=e142]: +
+          - text: 追加转写到笔记
+        - text: 
+  - generic "原型布局选择" [ref=e143]:
+    - button "上一个方案" [ref=e144] [cursor=pointer]:
+      - generic [aria-hidden] [ref=e145]: 
+    - generic [ref=e146]: A · 工作台
+    - button "下一个方案" [ref=e147] [cursor=pointer]:
+      - generic [aria-hidden] [ref=e148]: 

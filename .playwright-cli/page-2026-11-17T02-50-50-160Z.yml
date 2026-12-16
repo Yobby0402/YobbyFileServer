@@ -1,0 +1,107 @@
+- generic [active] [ref=f1e1]:
+  - generic [ref=f1e2]:
+    - strong [ref=f1e4]: 交互原型
+    - generic [ref=f1e5]:
+      - text: 场景
+      - combobox "模拟场景" [ref=f1e6]:
+        - option "录音中" [selected]
+        - option "准备录音"
+        - option "模型加载中"
+        - option "网络中断"
+        - option "字幕积压"
+        - option "最终转写中"
+        - option "转写完成"
+        - option "转写失败"
+        - option "需要 HTTPS"
+  - banner [ref=f1e7]:
+    - generic [ref=f1e8]:
+      - generic [ref=f1e9]: "Y"
+      - text: YFS
+    - generic [ref=f1e10]:
+      - button "安全连接" [ref=f1e11] [cursor=pointer]:
+        - generic [aria-hidden] [ref=f1e12]: 
+      - generic [ref=f1e14]: YB
+  - main [ref=f1e15]:
+    - generic [ref=f1e16]:
+      - generic [ref=f1e17]:
+        - generic [ref=f1e18]: ToDo / 会议笔记
+        - heading "产品开发周会" [level=1] [ref=f1e19]
+        - generic [ref=f1e20]:
+          - generic [ref=f1e21]:
+            - generic [aria-hidden] [ref=f1e22]: 
+            - text: 2026 年 11 月 17 日
+          - generic [ref=f1e23]: 会议录音 01
+          - generic [ref=f1e24]: 录音进行中
+      - generic [ref=f1e25]:
+        - button "历史笔记" [ref=f1e26] [cursor=pointer]:
+          - generic [aria-hidden] [ref=f1e27]: 
+        - text: 
+        - button "今天" [ref=f1e28] [cursor=pointer]:
+          - generic [aria-hidden] [ref=f1e29]: 
+          - text: 今天
+    - navigation "会议工作区" [ref=f1e30]:
+      - button "录音" [ref=f1e31] [cursor=pointer]
+      - button "转写结果" [ref=f1e32] [cursor=pointer]
+      - button "会议笔记" [ref=f1e33] [cursor=pointer]
+    - generic [ref=f1e34]:
+      - text:  +
+      - generic [ref=f1e35]:
+        - generic [ref=f1e36]:
+          - generic [ref=f1e37]:
+            - heading "实时字幕" [level=2] [ref=f1e38]
+            - generic [ref=f1e39]: 临时结果
+          - button "更多转写操作" [ref=f1e40] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f1e41]: 
+        - generic [ref=f1e43]:
+          - time [ref=f1e44]: 13:02
+          - generic [ref=f1e45]:
+            - generic [ref=f1e46]: 讲话人 2
+            - paragraph [ref=f1e48]: 那就先按这个顺序来。最终转写完成以后，再把确认过的内容追加到会议笔记。
+      - region "录音控制" [ref=f1e49]:
+        - generic [ref=f1e50]:
+          - generic [ref=f1e51]:
+            - status [ref=f1e52]:
+              - generic [ref=f1e54]: 正在录音
+            - generic [ref=f1e55]: 单声道
+          - generic [ref=f1e56]: 00:13:24
+          - generic [ref=f1e57]: 开始于 14:30 · 当前录音 6.8 MB
+        - generic [ref=f1e58]:
+          - generic "模拟麦克风音量波形" [ref=f1e60]
+          - generic [ref=f1e61]:
+            - generic [ref=f1e62]: 麦克风输入正常
+            - generic [ref=f1e63]: −24 dB
+          - generic [ref=f1e64]:
+            - button "结束并保存" [ref=f1e65] [cursor=pointer]:
+              - generic [aria-hidden] [ref=f1e66]: 
+            - button "标记此刻" [ref=f1e68] [cursor=pointer]:
+              - generic [aria-hidden] [ref=f1e69]: 
+          - status [ref=f1e70]:
+            - generic [aria-hidden] [ref=f1e71]: 
+            - generic [ref=f1e72]: 已保存至 13:00，剩余片段正在同步
+        - generic [ref=f1e73]:
+          - generic [ref=f1e75]:
+            - generic [ref=f1e76]:
+              - text: 实时字幕
+              - generic [ref=f1e77]: 最终转写将单独生成
+            - checkbox "实时字幕 最终转写将单独生成" [checked] [ref=f1e78] [cursor=pointer]
+          - generic [ref=f1e79]:
+            - generic [ref=f1e80]: 识别模型
+            - strong [ref=f1e81]: SenseVoiceSmall
+          - status [ref=f1e83]:
+            - generic [ref=f1e84]:
+              - generic [ref=f1e85]: 字幕识别中
+              - generic [ref=f1e86]: 待处理 1 段
+            - generic [ref=f1e87]: 录音与字幕分别运行
+            - text: 
+          - generic [ref=f1e88]:
+            - generic [ref=f1e89]:
+              - generic [aria-hidden] [ref=f1e90]: 
+              - text: 服务器可用空间
+            - strong [ref=f1e91]: 128 GB
+      - text: + 
+  - generic "原型布局选择" [ref=f1e92]:
+    - button "上一个方案" [ref=f1e93] [cursor=pointer]:
+      - generic [aria-hidden] [ref=f1e94]: 
+    - generic [ref=f1e95]: A · 工作台
+    - button "下一个方案" [ref=f1e96] [cursor=pointer]:
+      - generic [aria-hidden] [ref=f1e97]: 

@@ -1,0 +1,75 @@
+{
+  "status": 200,
+  "response": {
+    "text": "现在开始会议。今天我们讨论语音笔记，录音需要持续保存，识别完成后由用户确认追加。我们还需要检查手机的使用体验。现在开始会议，今天我们讨论语音笔记。录音需要持续保存。识别完成后由用户确认追加。我们还需要检查手机的使用体验。现在开始。\n指会议今天我们讨论语音笔记，录音需要持续保存，识别完成后由用户确认追加。我们还需要检查手机的使用体验。现在开始会议。今天我们讨论语音笔记。录音需要持续保存，识别完成后由用户确认追加。我们还需要检查手机的使用体验。\nI agree with the recording plan.\nWe need reliable storage and clear status messages Please keep the original audio and save the meeting notes separately I agree with the plan need reliable and clear status messages please keep the original audio and save the meeting notes separately, I agree with the recording plan we need reliable and clear status messages keep the original and save the meeting notes separately.",
+    "duration_ms": 89580,
+    "segments": [
+      {
+        "start_ms": 0,
+        "end_ms": 30000,
+        "speaker": "SPK0",
+        "text": "现在开始会议。今天我们讨论语音笔记，录音需要持续保存，识别完成后由用户确认追加。我们还需要检查手机的使用体验。现在开始会议，今天我们讨论语音笔记。录音需要持续保存。识别完成后由用户确认追加。我们还需要检查手机的使用体验。现在开始。",
+        "details": "中文 / 中性 / 语音 / 启用文本规范化"
+      },
+      {
+        "start_ms": 30000,
+        "end_ms": 57390,
+        "speaker": "SPK0",
+        "text": "指会议今天我们讨论语音笔记，录音需要持续保存，识别完成后由用户确认追加。我们还需要检查手机的使用体验。现在开始会议。今天我们讨论语音笔记。录音需要持续保存，识别完成后由用户确认追加。我们还需要检查手机的使用体验。",
+        "details": "中文 / 中性 / 语音 / 启用文本规范化"
+      },
+      {
+        "start_ms": 57390,
+        "end_ms": 59980,
+        "speaker": "SPK1",
+        "text": "I agree with the recording plan.",
+        "details": "英文 / 中性 / 语音 / 启用文本规范化"
+      },
+      {
+        "start_ms": 60490,
+        "end_ms": 89580,
+        "speaker": "SPK1",
+        "text": "We need reliable storage and clear status messages Please keep the original audio and save the meeting notes separately I agree with the plan need reliable and clear status messages please keep the original audio and save the meeting notes separately, I agree with the recording plan we need reliable and clear status messages keep the original and save the meeting notes separately.",
+        "details": "英文 / 中性 / 语音 / 启用文本规范化"
+      }
+    ]
+  },
+  "elapsed_seconds": 3.6869999999762513,
+  "health": {
+    "ok": true,
+    "state": "ready",
+    "error": "",
+    "backend": "sensevoice",
+    "model_dir": "C:\\Users\\48043\\.cache\\modelscope\\models\\iic--SenseVoiceSmall\\snapshots\\master",
+    "long_audio": true,
+    "job": {}
+  },
+  "probes": [
+    {
+      "seconds": 0.015000000013969839,
+      "job": {}
+    },
+    {
+      "seconds": 0.0,
+      "job": {
+        "stage": "decoding"
+      }
+    },
+    {
+      "seconds": 0.0,
+      "job": {
+        "stage": "speakers",
+        "processed_ms": 60000,
+        "total_ms": 89598
+      }
+    },
+    {
+      "seconds": 0.01600000000325963,
+      "job": {
+        "stage": "clustering",
+        "processed_ms": 89598,
+        "total_ms": 89598
+      }
+    }
+  ]
+}

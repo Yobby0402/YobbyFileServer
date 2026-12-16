@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Yobboy keyboard configuration snapshot (ybkbd/1)",
+  "type": "object", "additionalProperties": false,
+  "required": ["protocol", "device", "config"],
+  "properties": {
+    "protocol": {"const": "ybkbd/1"},
+    "device": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "firmwareVersion", "layoutId", "layoutRevision", "layers", "keys", "encoders", "leds", "capabilities"],
+      "properties": {
+        "name": {"$ref": "#/$defs/text"}, "firmwareVersion": {"$ref": "#/$defs/text"},
+        "layoutId": {"type": "string", "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9._-]*$"},
+        "layoutRevision": {"$ref": "#/$defs/revision"},
+        "layers": {"enum": [["base"], ["base", "fn"]]},
+        "keys": {"type": "array", "items": {"$ref": "#/$defs/key"}},
+        "encoders": {"type": "array", "items": {"$ref": "#/$defs/encoder"}},
+        "leds": {"type": "array", "items": {"$ref": "#/$defs/led"}},
+        "capabilities": {
+          "type": "object", "additionalProperties": false, "required": ["actions", "lighting", "rawTest"],
+          "properties": {
+            "actions": {"type": "array", "uniqueItems": true, "contains": {"const": "none"}, "items": {"$ref": "#/$defs/action"}},
+            "rawTest": {"type": "boolean"},
+            "lighting": {"oneOf": [{"type": "null"}, {
+              "type": "object", "additionalProperties": false, "required": ["effects", "rgb"],
+              "properties": {
+                "effects": {"type": "array", "uniqueItems": true, "minItems": 1, "items": {"$ref": "#/$defs/effect"}},
+                "rgb": {"type": "boolean"}
+              }
+            }]}
+          }
+        }
+      }
+    },
+    "config": {
+      "type": "object", "additionalProperties": false, "required": ["revision", "bindings", "lighting"],
+      "properties": {
+        "revision": {"$ref": "#/$defs/revision"},
+        "bindings": {
+          "type": "object", "additionalProperties": false,
+          "patternProperties": {"^(key:[1-9][0-9]{0,4}|encoder:[1-9][0-9]{0,4}:(up|down|press))$": {
+            "type": "object", "additionalProperties": false, "required": ["base"],
+            "properties": {"base": {"$ref": "#/$defs/action"}, "fn": {"$ref": "#/$defs/action"}}
+          }}
+        },
+        "lighting": {"oneOf": [{"type": "null"}, {
+          "type": "object", "additionalProperties": false, "required": ["effect", "brightness", "enabled"],
+          "properties": {
+            "enabled": {"type": "boolean"}, "effect": {"$ref": "#/$defs/effect"},
+            "brightness": {"type": "integer", "minimum": 0, "maximum": 100}, "color": {"type": "string", "pattern": "^#[0-9A-F]{6}$"}
+          }
+        }]}
+      }
+    }
+  },
+  "$defs": {
+    "revision": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+    "inputId": {"type": "integer", "minimum": 1, "maximum": 65535},
+    "ledId": {"type": "integer", "minimum": 0, "maximum": 65535},
+    "text": {"type": "string", "minLength": 1, "maxLength": 96},
+    "coord": {"type": "number", "minimum": 0}, "extent": {"type": "number", "exclusiveMinimum": 0},
+    "control": {
+      "type": "object", "required": ["label", "x", "y", "w", "h", "ledIds"],
+      "properties": {
+        "ref": {"$ref": "#/$defs/text"}, "label": {"$ref": "#/$defs/text"},
+        "x": {"$ref": "#/$defs/coord"}, "y": {"$ref": "#/$defs/coord"}, "w": {"$ref": "#/$defs/extent"}, "h": {"$ref": "#/$defs/extent"},
+        "ledIds": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/ledId"}}
+      }
+    },
+    "key": {
+      "$ref": "#/$defs/control", "unevaluatedProperties": false, "required": ["keyId"],
+      "properties": {
+        "keyId": {"$ref": "#/$defs/inputId"},
+        "matrix": {"type": "object", "additionalProperties": false, "required": ["row", "col"], "properties": {
+          "row": {"type": "integer", "minimum": 0, "maximum": 65535}, "col": {"type": "integer", "minimum": 0, "maximum": 65535}
+        }}
+      }
+    },
+    "encoder": {
+      "$ref": "#/$defs/control", "unevaluatedProperties": false, "required": ["encoderId", "hasPress"],
+      "properties": {"encoderId": {"$ref": "#/$defs/inputId"}, "hasPress": {"type": "boolean"}}
+    },
+    "led": {
+      "type": "object", "additionalProperties": false, "required": ["ledId", "x", "y"],
+      "properties": {"ledId": {"$ref": "#/$defs/ledId"}, "ref": {"$ref": "#/$defs/text"}, "x": {"$ref": "#/$defs/coord"}, "y": {"$ref": "#/$defs/coord"}}
+    },
+    "effect": {"enum": ["solid", "breathing", "wave", "rainbow"]},
+    "action": {"type": "string", "anyOf": [
+      {"enum": ["none", "inherit", "layer:fn", "mouse:left", "mouse:right", "mouse:middle", "mouse:back", "mouse:forward", "mouse:wheel-up", "mouse:wheel-down", "mouse:wheel-left", "mouse:wheel-right", "light:toggle", "light:brighter", "light:dimmer", "light:next"]},
+      {"pattern": "^(key|consumer):(?!0000)[0-9A-F]{4}$"},
+      {"pattern": "^chord:(?!00)[0-9A-F]{2}:(?!0000|00E[0-7])[0-9A-F]{4}$"}
+    ]}
+  }
+}

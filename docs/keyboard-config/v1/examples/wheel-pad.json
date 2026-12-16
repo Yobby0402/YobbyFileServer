@@ -1,0 +1,57 @@
+{
+  "protocol": "ybkbd/1",
+  "device": {
+    "name": "示例 · 三键滚轮板（模拟）", "firmwareVersion": "fixture-1",
+    "layoutId": "demo.wheel-pad", "layoutRevision": 1, "layers": ["base", "fn"],
+    "keys": [
+      {"keyId":62,"ref":"SW3","label":"W","x":0,"y":0,"w":1,"h":1,"matrix":{"row":0,"col":1},"ledIds":[0,7]},
+      {"keyId":26,"ref":"SW1","label":"Fn","x":1,"y":0,"w":1,"h":1,"matrix":{"row":0,"col":0},"ledIds":[]},
+      {"keyId":4,"ref":"SW8","label":"Space","x":0,"y":1,"w":2,"h":1,"matrix":{"row":1,"col":1},"ledIds":[11]}
+    ],
+    "encoders": [
+      {"encoderId":1,"ref":"EC1","label":"滚轮","x":2,"y":0,"w":1,"h":1,"hasPress":true,"ledIds":[20]}
+    ],
+    "leds": [
+      {"ledId":0,"ref":"D17","x":0.25,"y":0.5}, {"ledId":7,"ref":"D4","x":0.75,"y":0.5},
+      {"ledId":11,"ref":"D2","x":1,"y":1.5}, {"ledId":20,"ref":"D5","x":2.5,"y":0.5},
+      {"ledId":42,"ref":"D8","x":2.75,"y":1.8}
+    ],
+    "capabilities": {
+      "rawTest": true, "lighting": {"effects":["solid","breathing","wave","rainbow"],"rgb":true},
+      "actions": [
+        "none", "inherit", "layer:fn",
+        "key:0004","key:0005","key:0006","key:0007","key:0008","key:0009","key:000A","key:000B",
+        "key:000C","key:000D","key:000E","key:000F","key:0010","key:0011","key:0012","key:0013",
+        "key:0014","key:0015","key:0016","key:0017","key:0018","key:0019","key:001A","key:001B",
+        "key:001C","key:001D","key:001E","key:001F","key:0020","key:0021","key:0022","key:0023",
+        "key:0024","key:0025","key:0026","key:0027","key:0028","key:0029","key:002A","key:002B",
+        "key:002C","key:002D","key:002E","key:002F","key:0030","key:0031","key:0033","key:0034",
+        "key:0035","key:0036","key:0037","key:0038","key:0039","key:003A","key:003B","key:003C",
+        "key:003D","key:003E","key:003F","key:0040","key:0041","key:0042","key:0043","key:0044",
+        "key:0045","key:0046","key:0047","key:0048","key:0049","key:004A","key:004B","key:004C",
+        "key:004D","key:004E","key:004F","key:0050","key:0051","key:0052","key:0053","key:0054",
+        "key:0055","key:0056","key:0057","key:0058","key:0059","key:005A","key:005B","key:005C",
+        "key:005D","key:005E","key:005F","key:0060","key:0061","key:0062","key:0063","key:0065",
+        "key:00E0","key:00E1","key:00E2","key:00E3","key:00E4","key:00E5","key:00E6","key:00E7",
+        "key:0068","key:0069","key:006A","key:006B","key:006C","key:006D","key:006E","key:006F","key:0070","key:0071","key:0072","key:0073",
+        "mouse:left","mouse:right","mouse:middle","mouse:back","mouse:forward","mouse:wheel-up","mouse:wheel-down","mouse:wheel-left","mouse:wheel-right",
+        "consumer:00CD","consumer:00B5","consumer:00B6","consumer:00B7","consumer:00E9","consumer:00EA","consumer:00E2",
+        "light:toggle","light:brighter","light:dimmer","light:next",
+        "chord:01:0006","chord:01:0019","chord:01:001B","chord:01:001D","chord:01:001C","chord:01:0004","chord:01:0009","chord:01:0016",
+        "chord:04:002B","chord:08:0007","chord:0A:0016"
+      ]
+    }
+  },
+  "config": {
+    "revision": 1,
+    "bindings": {
+      "key:62": {"base":"key:001A","fn":"consumer:00CD"},
+      "key:26": {"base":"layer:fn","fn":"inherit"},
+      "key:4": {"base":"key:002C","fn":"chord:01:0006"},
+      "encoder:1:up": {"base":"consumer:00E9","fn":"light:brighter"},
+      "encoder:1:down": {"base":"consumer:00EA","fn":"light:dimmer"},
+      "encoder:1:press": {"base":"consumer:00E2","fn":"mouse:middle"}
+    },
+    "lighting": {"enabled":true,"effect":"solid","brightness":65,"color":"#49DCE8"}
+  }
+}

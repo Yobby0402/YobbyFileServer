@@ -1,0 +1,11 @@
+{
+  "protocol": "ybkbd/1",
+  "device": {
+    "name": "示例 · 单键无灯板（模拟）", "firmwareVersion": "fixture-1",
+    "layoutId": "demo.single-key", "layoutRevision": 1, "layers": ["base"],
+    "keys": [{"keyId":1,"ref":"SW1","label":"A","x":0,"y":0,"w":1,"h":1,"ledIds":[]}],
+    "encoders": [], "leds": [],
+    "capabilities": {"actions":["none","key:0004","key:000D"],"lighting":null,"rawTest":false}
+  },
+  "config": {"revision":1,"bindings":{"key:1":{"base":"key:0004"}},"lighting":null}
+}
