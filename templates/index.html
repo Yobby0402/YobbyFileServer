@@ -1104,82 +1104,6 @@
                         </div>
                     </div>
 
-                    <!-- 面包屑导航 - 完全重构实现 -->
-                    <div style="
-                    margin: 20px 0;
-                    padding: 10px;
-                    background: #f8f9fa;
-                    border-radius: 4px;
-                    white-space: nowrap;
-                    overflow-x: auto;
-                ">
-                        <div style="display: inline-flex; align-items: center;">
-                            <!-- 根目录链接 -->
-                            <a href="{{ url_for('file_browser') }}" style="
-                            padding: 8px 16px;
-                            background: #28a745;
-                            color: white;
-                            text-decoration: none;
-                            border-radius: 4px;
-                            font-weight: bold;
-                            margin-right: 5px;
-                            display: inline-block;
-                            cursor: pointer;
-                        ">
-                                <i class="fas fa-home"></i> 根目录
-                            </a>
-
-                            <!-- 路径分隔符和子目录 -->
-                            {% if current_path %}
-                            {% set path_segments = current_path.split('/') %}
-                            {% set current_build_path = [] %}
-
-                            {% for segment in path_segments %}
-                            {% if segment %}
-                            <!-- 路径分隔符 -->
-                            <span style="margin: 0 5px; color: #666;">/</span>
-
-                            <!-- 构建当前段的完整路径 -->
-                            {% set _ = current_build_path.append(segment) %}
-                            {% set full_path = current_build_path|join('/') %}
-
-                            <!-- 检查是否为最后一个段 -->
-                            {% if loop.last %}
-                            <!-- 当前目录 -->
-                            <span style="
-                                            padding: 8px 16px;
-                                            background: #e9ecef;
-                                            color: #333;
-                                            border-radius: 4px;
-                                            font-size: 14px;
-                                            font-weight: bold;
-                                            display: inline-block;
-                                        ">
-                                {{ segment }}
-                            </span>
-                            {% else %}
-                            <!-- 子目录链接 -->
-                            <a href="{{ url_for('file_browser', path=full_path) }}" style="
-                                            padding: 8px 16px;
-                                            background: #007bff;
-                                            color: white;
-                                            text-decoration: none;
-                                            border-radius: 4px;
-                                            font-size: 14px;
-                                            font-weight: bold;
-                                            display: inline-block;
-                                            cursor: pointer;
-                                            transition: all 0.2s ease;
-                                        ">
-                                {{ segment }}
-                            </a>
-                            {% endif %}
-                            {% endif %}
-                            {% endfor %}
-                            {% endif %}
-                        </div>
-                    </div>
-
                     <!-- 内容区域容器 -->
                     <div class="content-container">
                         <!-- 文件列表区域 -->
@@ -1187,10 +1111,76 @@
                             <!-- 文件视图 -->
                             <div id="fileView" class="view-container">
                                 <div
-                                    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                                    <h4 style="margin: 0;">
-                                        <i class="fas fa-list"></i> 文件列表
-                                    </h4>
+                                    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; gap: 12px; flex-wrap: wrap;">
+                                    <!-- 面包屑导航（原独立行合并至此） -->
+                                    <div id="standardBreadcrumbContainer" style="
+                                        display: inline-flex;
+                                        align-items: center;
+                                        flex-wrap: wrap;
+                                        gap: 5px;
+                                        min-width: 0;
+                                    ">
+                                        <!-- 根目录链接 -->
+                                        <a href="{{ url_for('file_browser') }}" style="
+                                            padding: 6px 14px;
+                                            background: #28a745;
+                                            color: white;
+                                            text-decoration: none;
+                                            border-radius: 4px;
+                                            font-weight: bold;
+                                            white-space: nowrap;
+                                        ">
+                                            <i class="fas fa-home"></i> 根目录
+                                        </a>
+
+                                        <!-- 路径分隔符和子目录 -->
+                                        {% if current_path %}
+                                        {% set path_segments = current_path.split('/') %}
+                                        {% set current_build_path = [] %}
+
+                                        {% for segment in path_segments %}
+                                        {% if segment %}
+                                        <!-- 路径分隔符 -->
+                                        <span style="color: #666;">/</span>
+
+                                        <!-- 构建当前段的完整路径 -->
+                                        {% set _ = current_build_path.append(segment) %}
+                                        {% set full_path = current_build_path|join('/') %}
+
+                                        <!-- 检查是否为最后一个段 -->
+                                        {% if loop.last %}
+                                        <!-- 当前目录 -->
+                                        <span style="
+                                            padding: 6px 14px;
+                                            background: #e9ecef;
+                                            color: #333;
+                                            border-radius: 4px;
+                                            font-size: 14px;
+                                            font-weight: bold;
+                                            white-space: nowrap;
+                                        ">
+                                            {{ segment }}
+                                        </span>
+                                        {% else %}
+                                        <!-- 子目录链接 -->
+                                        <a href="{{ url_for('file_browser', path=full_path) }}" style="
+                                            padding: 6px 14px;
+                                            background: #007bff;
+                                            color: white;
+                                            text-decoration: none;
+                                            border-radius: 4px;
+                                            font-size: 14px;
+                                            font-weight: bold;
+                                            white-space: nowrap;
+                                            transition: all 0.2s ease;
+                                        ">
+                                            {{ segment }}
+                                        </a>
+                                        {% endif %}
+                                        {% endif %}
+                                        {% endfor %}
+                                        {% endif %}
+                                    </div>
                                 <div style="display: flex; gap: 10px; align-items: center;">
                                     {% if library_writable %}
                                     <!-- 新建按钮下拉菜单 -->
@@ -1225,12 +1215,6 @@
                                     </button>
 
                                     {% endif %}
-                                    <a class="btn btn-outline-success btn-sm" href="{{ url_for('pcb_assembly_workspace') }}"
-                                        target="_blank" rel="noopener" style="white-space: nowrap;"
-                                        title="打开 PCB 临时接收与简单装配工作区">
-                                        <i class="fas fa-cubes"></i> PCB 装配
-                                    </a>
-
                                     <!-- 搜索框 -->
                                     <div class="input-group" style="max-width: 300px;">
                                         <input type="text" id="searchInput" class="form-control" placeholder="搜索文件...">
@@ -4151,8 +4135,8 @@
             console.log('[Git前端] 进入仓库:', {repoPath, repoName});
             
             // 隐藏标准面包屑导航，显示Git面包屑导航
-            const standardBreadcrumb = document.querySelector('div[style*="margin: 20px 0"][style*="padding: 10px"][style*="background: #f8f9fa"]');
-            if (standardBreadcrumb && !standardBreadcrumb.id) {  // 确保不是Git面包屑
+            const standardBreadcrumb = document.getElementById('standardBreadcrumbContainer');
+            if (standardBreadcrumb) {  // 确保不是Git面包屑
                 standardBreadcrumb.style.display = 'none';
             }
             const gitBreadcrumb = document.getElementById('gitBreadcrumbContainer');
@@ -4190,9 +4174,9 @@
             currentGitRepoFilePath = '';
             
             // 显示标准面包屑导航，隐藏Git面包屑导航
-            const standardBreadcrumb = document.querySelector('div[style*="margin: 20px 0"][style*="padding: 10px"][style*="background: #f8f9fa"]');
+            const standardBreadcrumb = document.getElementById('standardBreadcrumbContainer');
             if (standardBreadcrumb) {
-                standardBreadcrumb.style.display = 'block';
+                standardBreadcrumb.style.display = 'inline-flex';
             }
             const gitBreadcrumb = document.getElementById('gitBreadcrumbContainer');
             if (gitBreadcrumb) {
